@@ -333,7 +333,7 @@ function makeNebulaTexture() {
       let dens = Math.max(0, n - 0.26) * 2.1;
       dens = Math.min(1, Math.pow(dens, 1.7) * 1.55);
       const dust = Math.pow(Math.max(0, lane - 0.47) * 2.1, 1.6);
-      dens *= 1 - Math.min(0.86, dust);
+      dens *= 1 - Math.min(0.78, dust);
 
       // warm (rust dust banks, lower field) ↔ cool (ionized blue, upper)
       const warm = Math.min(1, Math.max(0, v * 1.5 - 0.34 + (mix - 0.5) * 1.1));
@@ -341,9 +341,11 @@ function makeNebulaTexture() {
       const gr = (48 + 92 * dens) * (1 - warm) + (40 + 96 * dens) * warm;
       const b = (102 + 132 * dens) * (1 - warm) + (26 + 58 * dens) * warm;
 
-      let R = 5 + r * dens * 0.9;
-      let G = 7 + gr * dens * 0.9;
-      let B = 13 + b * dens * 0.9;
+      // lifted base level: the sky reads as a luminous field, so dark ship
+      // silhouettes and bright projectiles both separate cleanly from it
+      let R = 12 + r * dens;
+      let G = 15 + gr * dens;
+      let B = 27 + b * dens;
 
       // hot emission cores where density peaks — subtle, never blown out
       if (n > 0.76) {
@@ -476,7 +478,7 @@ export class World {
     /* ---- lights ---- */
     // Image-based lighting (below) supplies the ambient fill, so the direct
     // lights can stay directional and cinematic.
-    this.scene.add(new THREE.AmbientLight(0x38425e, 0.5));
+    this.scene.add(new THREE.AmbientLight(0x38425e, 0.62));
     const key = new THREE.DirectionalLight(0xa8c4ff, 1.2);
     key.position.set(-24, -14, 38);
     this.scene.add(key);

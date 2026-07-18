@@ -243,16 +243,17 @@ export function createAssets() {
   const navRedMat = emissiveMat(0xff453a, 2.0); // port
   const navGreenMat = emissiveMat(0x32d74b, 2.0); // starboard
 
-  const droneHullM = hullMat(0x8a5a64);
-  const droneEyeM = emissiveMat(ENEMIES.drone.color, 2.8);
-  const strikerHullM = hullMat(0x9a7a54);
-  const strikerGlowM = emissiveMat(ENEMIES.striker.color, 2.6);
-  const wardenHullM = hullMat(0x7a6f9a);
-  const wardenGlowM = emissiveMat(ENEMIES.warden.color, 2.2);
-  const lancerHullM = hullMat(0x5a8a76);
-  const lancerTipM = emissiveMat(ENEMIES.lancer.color, 2.2);
-  const seederHullM = hullMat(0x9a8a54);
-  const seederPodM = emissiveMat(ENEMIES.seeder.color, 2.0);
+  const droneHullM = hullMat(0xb87882);
+  const droneEyeM = emissiveMat(ENEMIES.drone.color, 3.0);
+  const droneTrimM = emissiveMat(ENEMIES.drone.color, 1.4);
+  const strikerHullM = hullMat(0xc09a6a);
+  const strikerGlowM = emissiveMat(ENEMIES.striker.color, 2.8);
+  const wardenHullM = hullMat(0x9d90c4);
+  const wardenGlowM = emissiveMat(ENEMIES.warden.color, 2.5);
+  const lancerHullM = hullMat(0x7ab296);
+  const lancerTipM = emissiveMat(ENEMIES.lancer.color, 2.5);
+  const seederHullM = hullMat(0xc2ae6e);
+  const seederPodM = emissiveMat(ENEMIES.seeder.color, 2.3);
 
   /* ---- enemy health bars (readability, like a classic shmup) ---- */
 
@@ -456,7 +457,8 @@ export function createAssets() {
       mast.position.set(0, 1.05, 0.1);
       grp.add(mast);
 
-      const ring = new THREE.Mesh(Gc('e-drone-ring', () => new THREE.TorusGeometry(1.15, 0.08, 6, 22)), darkMat);
+      // glowing faction ring — defines the silhouette at any distance
+      const ring = new THREE.Mesh(Gc('e-drone-ring', () => new THREE.TorusGeometry(1.15, 0.09, 6, 22)), droneTrimM);
       grp.add(ring);
       grp.userData.spin = ring;
       return grp;
@@ -494,7 +496,18 @@ export function createAssets() {
         const fin = new THREE.Mesh(finGeo, darkMat);
         fin.position.set(side * 0.35, 1.05, 0.2);
         grp.add(fin);
+        // wingtip running lights
+        const tipLight = new THREE.Mesh(orbGeo, strikerGlowM);
+        tipLight.scale.setScalar(0.28);
+        tipLight.position.set(side * 1.72, 0.95, 0.05);
+        grp.add(tipLight);
       }
+
+      // nose sensor light
+      const noseLight = new THREE.Mesh(orbGeo, strikerGlowM);
+      noseLight.scale.setScalar(0.32);
+      noseLight.position.set(0, -1.3, 0.1);
+      grp.add(noseLight);
 
       const tail = new THREE.Mesh(orbGeo, strikerGlowM);
       tail.scale.setScalar(0.65);
@@ -537,6 +550,14 @@ export function createAssets() {
       edge.position.set(0, -1.55, 0.55);
       grp.add(edge);
 
+      // flank running rails
+      const railGeo = Gc('e-warden-rail', () => new THREE.BoxGeometry(0.12, 1.4, 0.14));
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(railGeo, wardenGlowM);
+        rail.position.set(side * 1.85, 0.1, 0.4);
+        grp.add(rail);
+      }
+
       grp.userData.spin = bulk;
       return grp;
     },
@@ -558,6 +579,11 @@ export function createAssets() {
       collar.rotation.x = Math.PI / 2;
       collar.position.y = 0.35;
       grp.add(collar);
+      // glowing collar band over the dark ring
+      const band = new THREE.Mesh(Gc('e-lancer-band', () => new THREE.TorusGeometry(0.52, 0.05, 6, 14)), lancerTipM);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 0.35;
+      grp.add(band);
 
       const stabGeo = Gc('e-lancer-stab', () => new THREE.BoxGeometry(1.15, 0.42, 0.08));
       for (const side of [-1, 1]) {
@@ -607,6 +633,16 @@ export function createAssets() {
       const belt = new THREE.Mesh(Gc('e-seeder-belt', () => new THREE.TorusGeometry(1.5, 0.14, 6, 20)), darkMat);
       grp.add(belt);
 
+      // amber beacon segments riding the belt
+      const beaconGeo = Gc('e-seeder-beacon', () => new THREE.BoxGeometry(0.34, 0.14, 0.18));
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + 0.5;
+        const beacon = new THREE.Mesh(beaconGeo, seederPodM);
+        beacon.position.set(Math.cos(a) * 1.5, Math.sin(a) * 1.5, 0.1);
+        beacon.rotation.z = a + Math.PI / 2;
+        belt.add(beacon); // rides the rotating belt
+      }
+
       const podGeo = Gc('e-seeder-pod', () => new THREE.SphereGeometry(0.28, 8, 6));
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
@@ -644,9 +680,9 @@ export function createAssets() {
     // Every hostile except the tiny mines carries a health bar — the same
     // at-a-glance readability classic vertical shooters use.
     if (type !== 'mine') attachHpBar(grp, ENEMIES[type].radius);
-    // Visuals run slightly larger than the hit sphere: easier to read from
-    // the top-down camera, and the forgiving hitbox feels fair.
-    grp.scale.setScalar(1.32);
+    // Visuals run larger than the hit sphere: easier to read from the
+    // top-down camera, and the forgiving hitbox feels fair.
+    grp.scale.setScalar(1.5);
     return grp;
   }
 

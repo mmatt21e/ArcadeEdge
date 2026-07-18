@@ -4,6 +4,17 @@ All notable changes to Arcade Edge are documented here.
 Versioning follows [semantic versioning](https://semver.org/); the service
 worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
 
+## [0.4.1] - 2026-07-18
+
+### Changed
+- Enemy ships more defined: brighter faction hull tones, glowing trim on
+  every type (drone silhouette ring, striker wingtip/nose running lights,
+  warden flank rails, lancer collar band, seeder belt beacons), and visual
+  scale increased to 1.5× (hitboxes unchanged).
+- Background lifted: brighter nebula base level and softer dust lanes so
+  foreground ships, the player, and projectiles separate cleanly in color
+  from the sky; slightly stronger ambient fill on the fleet.
+
 ## [0.4.0] - 2026-07-18
 
 ### Added
