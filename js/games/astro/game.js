@@ -14,7 +14,7 @@
 
 import {
   ACHIEVEMENTS, BOSS, BOSS_EVERY, COMBO, ENEMIES, FIELD, HULLS, PICKUPS,
-  PLAYER, UPGRADES, dailyModFor, difficultyFor, makeWave, rivalBoard, shipStats,
+  PLAYER, UPGRADES, WEAPON, dailyModFor, difficultyFor, makeWave, rivalBoard, shipStats,
 } from './data.js';
 import { World } from './world.js';
 import {
@@ -55,6 +55,13 @@ const GAME_CSS = `
 .ab-score{font-size:26px;letter-spacing:.08em}
 .ab-mult{font-size:12px;letter-spacing:.2em;color:#8fe4ff;margin-top:2px}
 .ab-alloy{font-size:11px;letter-spacing:.14em;color:#ffc457;margin-top:6px}
+.ab-power{display:flex;align-items:center;gap:7px;margin-top:7px}
+.ab-power span{font-size:8.5px;letter-spacing:.26em;color:#8b94a8}
+.ab-powpips{display:flex;gap:4px}
+.ab-powpips i{width:13px;height:5px;border-radius:2px;background:#1c2a3e;
+  box-shadow:inset 0 0 0 1px rgba(99,230,255,.25);transform:skewX(-14deg)}
+.ab-powpips i.on{background:linear-gradient(90deg,#63e6ff,#9fd9ff);
+  box-shadow:0 0 8px rgba(99,230,255,.55)}
 .ab-topcenter{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:50%;
   transform:translateX(-50%);text-align:center}
 .ab-wave{font-size:12px;letter-spacing:.3em;color:#8b94a8}
@@ -376,6 +383,7 @@ export default function createGame(ctx) {
         <div class="ab-score">0</div>
         <div class="ab-mult">×1.0</div>
         <div class="ab-alloy">◆ 0</div>
+        <div class="ab-power"><span>WPN</span><div class="ab-powpips"></div></div>
       </div>
       <div class="ab-topcenter">
         <div class="ab-wave"></div>
@@ -400,7 +408,7 @@ export default function createGame(ctx) {
       score: q('.ab-score'), mult: q('.ab-mult'), alloy: q('.ab-alloy'),
       wave: q('.ab-wave'), modeEl: q('.ab-mode'),
       bossbar: q('.ab-bossbar'), bossfill: q('.ab-bossbar i'), bossname: q('.ab-bossname'),
-      hp: q('.ab-hp'), shield: q('.ab-shield'), nova: q('.ab-nova'),
+      hp: q('.ab-hp'), shield: q('.ab-shield'), nova: q('.ab-nova'), powpips: q('.ab-powpips'),
       banner: q('.ab-banner'), bannerH: q('.ab-banner h2'), bannerP: q('.ab-banner p'),
       flash: q('.ab-flash'), hit: q('.ab-hit'),
       bannerT: 0,
@@ -420,6 +428,10 @@ export default function createGame(ctx) {
       hud.hp.innerHTML = Array.from({ length: run.stats.maxHp }, (_, i) => `<i class="${i < run.hp ? 'on' : ''}"></i>`).join('');
     }
     hud.shield.style.display = run.shield ? '' : 'none';
+    if (hud._pow !== run.weaponLvl) {
+      hud._pow = run.weaponLvl;
+      hud.powpips.innerHTML = Array.from({ length: WEAPON.max }, (_, i) => `<i class="${i < run.weaponLvl ? 'on' : ''}"></i>`).join('');
+    }
     if (hud._nova !== `${run.nova}/${run.stats.novaMax}`) {
       hud._nova = `${run.nova}/${run.stats.novaMax}`;
       hud.nova.innerHTML = Array.from({ length: run.stats.novaMax }, (_, i) => `<i class="${i < run.nova ? 'on' : ''}"></i>`).join('');
@@ -471,6 +483,7 @@ export default function createGame(ctx) {
       alloyRun: 0,
       hp: stats.maxHp, shield: false, rapidT: 0,
       nova: stats.novaMax,
+      weaponLvl: 0, sinceWeapon: 0, // run-scoped weapon power chain
       inv: 0,
       fireT: 0, muzzleAlt: 0,
       x: 0, y: 3, vx: 0, vy: 0,
@@ -657,8 +670,17 @@ export default function createGame(ctx) {
     const [lo, hi] = e.def.alloy;
     const amount = Math.round((lo + run.rng() * (hi - lo)) * run.stats.alloyMul);
     if (amount > 0) spawnPickup('alloy', e.x, e.y, amount);
-    if (run.rng() < PICKUPS.dropChance && e.type !== 'mine') {
-      spawnPickup(PICKUPS.kinds[Math.floor(run.rng() * PICKUPS.kinds.length)], e.x, e.y);
+
+    // weapon powerup chain: chance grows with every kill since the last
+    // drop (pity ramp), so the power curve keeps moving all run
+    if (e.type !== 'mine' && run.rng() < WEAPON.baseChance + run.sinceWeapon * WEAPON.pityRamp) {
+      run.sinceWeapon = 0;
+      spawnPickup('weapon', e.x, e.y);
+    } else {
+      run.sinceWeapon++;
+      if (run.rng() < PICKUPS.dropChance && e.type !== 'mine') {
+        spawnPickup(PICKUPS.kinds[Math.floor(run.rng() * PICKUPS.kinds.length)], e.x, e.y);
+      }
     }
 
     // daily "volatile": deaths damage nearby hostiles — chains
@@ -860,15 +882,34 @@ export default function createGame(ctx) {
       const rof = st.rof * (r.rapidT > 0 ? PICKUPS.rapidRofMul : 1);
       r.fireT = 1 / rof;
       const bs = PLAYER.bulletSpeed;
+      const lvl = r.weaponLvl;
+
+      // weapon-power firing patterns (see WEAPON in data.js)
+      const shots = [];
       if (st.spread) {
-        for (const off of [-0.16, 0, 0.16]) {
-          fireBolt('player', r.x + off * 8, r.y + 1.6, Math.sin(off) * bs, Math.cos(off) * bs, 0);
+        // Bastion: 3-way base, 5-way at L2+, arc widens with level
+        const n = lvl >= 2 ? 5 : 3;
+        const arc = 0.16 + lvl * 0.015;
+        for (let i = 0; i < n; i++) {
+          const off = (i / (n - 1) - 0.5) * 2 * arc;
+          shots.push({ dx: off * 8, ang: off });
         }
       } else {
-        r.muzzleAlt = 1 - r.muzzleAlt;
-        const side = r.muzzleAlt ? -1.0 : 1.0; // matches the larger ship's cannons
-        fireBolt('player', r.x + side, r.y + 2.0, 0, bs, 0);
+        if (lvl === 0) {
+          r.muzzleAlt = 1 - r.muzzleAlt;
+          shots.push({ dx: r.muzzleAlt ? -1.0 : 1.0, ang: 0 });
+        } else {
+          shots.push({ dx: -1.0, ang: 0 }, { dx: 1.0, ang: 0 }); // L1: twin streams
+        }
+        if (lvl >= 2) shots.push({ dx: 0, ang: 0 }); // L2: center stream
+        if (lvl >= 3) {
+          shots.push({ dx: -1.5, ang: -0.14 }, { dx: 1.5, ang: 0.14 }); // L3: diagonals
+        }
       }
+      for (const s of shots) {
+        fireBolt('player', r.x + s.dx, r.y + 2.0, Math.sin(s.ang) * bs, Math.cos(s.ang) * bs, 0);
+      }
+
       gameAudio.shoot();
       if (world.lights.items.length && Math.random() < 0.3) {
         world.lights.flash({ x: r.x, y: r.y + 2, z: 0 }, 0x7ae8ff, 1.6, 0.12);
@@ -919,6 +960,8 @@ export default function createGame(ctx) {
     }
 
     /* ---- player bolts ---- */
+    // L4 weapon power adds a flat damage multiplier on top of the patterns
+    const boltDmg = r.stats.damage * (r.weaponLvl >= WEAPON.max ? WEAPON.maxDamageMul : 1);
     for (let i = bolts.length - 1; i >= 0; i--) {
       const b = bolts[i];
       b.x += b.vx * dt;
@@ -928,7 +971,7 @@ export default function createGame(ctx) {
 
       if (boss && Math.hypot(boss.x - b.x, boss.y - b.y) < boss.radius + 0.6) {
         const mul = bossDamageMul(boss);
-        boss.hp -= r.stats.damage * mul;
+        boss.hp -= boltDmg * mul;
         world.sparks.burst({ pos: { x: b.x, y: b.y, z: 0 }, count: 4, color: mul > 1 ? 0x9ff4ff : 0x8b94a8, speed: 7, life: 0.25, size: 1.1 });
         gameAudio.hitEnemy();
         hit = true;
@@ -937,7 +980,7 @@ export default function createGame(ctx) {
         for (let j = enemies.length - 1; j >= 0; j--) {
           const e = enemies[j];
           if (Math.hypot(e.x - b.x, e.y - b.y) < e.radius + 0.5) {
-            e.hp -= r.stats.damage;
+            e.hp -= boltDmg;
             world.sparks.burst({ pos: { x: b.x, y: b.y, z: 0 }, count: 3, color: e.def.color, speed: 6, life: 0.22, size: 1 });
             gameAudio.hitEnemy();
             hit = true;
@@ -1018,6 +1061,23 @@ export default function createGame(ctx) {
       if (p.kind === 'shield') run.shield = true;
       else if (p.kind === 'rapid') run.rapidT = PICKUPS.rapidDuration;
       else if (p.kind === 'nova') run.nova = Math.min(run.stats.novaMax, run.nova + 1);
+      else if (p.kind === 'weapon') {
+        if (run.weaponLvl < WEAPON.max) {
+          run.weaponLvl++;
+          audio.confirm();
+          world.rings.spawn({ x: run.x, y: run.y, z: 0 }, 0x63e6ff, 6, 0.4);
+          ui.toast(
+            run.weaponLvl >= WEAPON.max
+              ? 'Weapon systems at maximum output.'
+              : `Weapon systems upgraded — level ${run.weaponLvl}.`,
+            { duration: 1600 }
+          );
+        } else {
+          run.alloyRun += WEAPON.maxedAlloy;
+          ui.toast(`Weapon maxed — converted to ◆ ${WEAPON.maxedAlloy} alloy.`, { duration: 1400 });
+        }
+        return;
+      }
       ui.toast(
         p.kind === 'shield' ? 'Shield online.' : p.kind === 'rapid' ? 'Cyclers overclocked.' : 'Nova charge restored.',
         { duration: 1400 }

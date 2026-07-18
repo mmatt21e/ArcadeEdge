@@ -4,6 +4,16 @@ All notable changes to Arcade Edge are documented here.
 Versioning follows [semantic versioning](https://semver.org/); the service
 worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
 
+## [0.5.0] - 2026-07-18
+
+### Added
+- Weapon power chain: destroyed enemies randomly release weapon powerups
+  (cyan chevron pickups) that upgrade the ship's guns for the rest of the
+  run — L1 twin streams, L2 + center stream, L3 + angled side shots,
+  L4 +30% damage. A pity ramp keeps drops flowing; drops at max convert
+  to bonus alloy. Bastion's spread widens to 5-way at L2+. New WPN gauge
+  in the HUD tracks the current level.
+
 ## [0.4.2] - 2026-07-18
 
 ### Changed

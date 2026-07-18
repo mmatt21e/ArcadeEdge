@@ -375,10 +375,30 @@ export const COMBO = {
 export const ELITE = { id: 'elite', label: 'ELITE', scoreMul: 1.6 };
 
 export const PICKUPS = {
-  dropChance: 0.055, // chance per kill of a powerup (alloy always drops)
+  dropChance: 0.055, // chance per kill of a utility powerup (alloy always drops)
   kinds: ['shield', 'rapid', 'nova'],
   rapidDuration: 7,
   rapidRofMul: 1.7,
   driftSpeed: 6.5,
   life: 13,
+};
+
+/* ---- weapon power system ---------------------------------------------------
+ * Kills randomly release weapon powerups that tier the player's guns up for
+ * the REST OF THE RUN (classic shmup power chain; resets next launch):
+ *   L0  hull default (twin alternating / Bastion 3-way)
+ *   L1  twin simultaneous streams
+ *   L2  + center stream (Bastion: 5-way)
+ *   L3  + angled side shots
+ *   L4  + 30% bolt damage (max output)
+ * A pity ramp guarantees drops keep coming; at max level, weapon drops
+ * convert to bonus alloy.
+ * ------------------------------------------------------------------------- */
+
+export const WEAPON = {
+  max: 4,
+  baseChance: 0.06, // per-kill drop chance…
+  pityRamp: 0.004, // …growing per kill since the last weapon drop
+  maxedAlloy: 15, // consolation salvage when already at max
+  maxDamageMul: 1.3,
 };

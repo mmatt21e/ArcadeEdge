@@ -925,6 +925,19 @@ export function createAssets() {
       grp.add(halo);
       return grp;
     },
+    weapon() {
+      // cyan double up-chevron in a halo — "guns up", player accent color
+      const grp = new THREE.Group();
+      const mat = emissiveMat(0x63e6ff, 2.7);
+      const chev = G(new THREE.ConeGeometry(0.44, 0.55, 4));
+      const a = new THREE.Mesh(chev, mat);
+      a.position.y = 0.34;
+      const b = new THREE.Mesh(chev, mat);
+      b.position.y = -0.28;
+      const halo = new THREE.Mesh(G(new THREE.TorusGeometry(0.95, 0.06, 6, 20)), additiveMat(0x63e6ff, 0.65));
+      grp.add(a, b, halo);
+      return grp;
+    },
   };
 
   function buildPickup(kind) {
