@@ -31,8 +31,8 @@ export const PLAYER = {
   baseAccel: 150,
   baseMaxSpeed: 27,
   drag: 5.2, // exponential damping lambda
-  radius: 1.15, // hit sphere
-  grazeRadius: 3.2, // near-miss detection for score trickle
+  radius: 1.15, // hit sphere (deliberately small — shmup convention)
+  grazeRadius: 3.7, // near-miss detection for score trickle
   invulnAfterHit: 1.6, // seconds
   novaRadius: 40,
   novaDamage: 90,
@@ -43,39 +43,42 @@ export const PLAYER = {
  * alloy: [min,max] salvage dropped. fireEvery: mean seconds between shots.
  * ------------------------------------------------------------------------- */
 
+// Hitboxes track the 1.5× visual scale (kept slightly INSIDE the artwork so
+// hits always feel earned; the player's own hit sphere stays small, per
+// shmup convention).
 export const ENEMIES = {
   drone: {
-    hp: 10, speed: 6.8, radius: 1.3, score: 100, alloy: [1, 2],
+    hp: 10, speed: 6.8, radius: 1.7, score: 100, alloy: [1, 2],
     fireEvery: 4.6, bulletSpeed: 17, color: 0xff4d6a,
   },
   striker: {
-    hp: 14, speed: 17, radius: 1.2, score: 190, alloy: [2, 3],
+    hp: 14, speed: 17, radius: 1.55, score: 190, alloy: [2, 3],
     fireEvery: 0, bulletSpeed: 24, color: 0xff9a3d, // fires once, aimed, mid-swoop
   },
   warden: {
-    hp: 64, speed: 3.4, radius: 2.3, score: 460, alloy: [4, 6],
+    hp: 64, speed: 3.4, radius: 2.9, score: 460, alloy: [4, 6],
     fireEvery: 2.6, bulletSpeed: 15, color: 0xc44dff,
   },
   lancer: {
-    hp: 22, speed: 9, radius: 1.35, score: 280, alloy: [2, 4],
+    hp: 22, speed: 9, radius: 1.7, score: 280, alloy: [2, 4],
     fireEvery: 0, bulletSpeed: 0, color: 0x4dff9d, // its body IS the attack
     dashSpeed: 46, telegraph: 0.75,
   },
   seeder: {
-    hp: 34, speed: 5.5, radius: 1.9, score: 340, alloy: [3, 5],
+    hp: 34, speed: 5.5, radius: 2.4, score: 340, alloy: [3, 5],
     fireEvery: 2.9, bulletSpeed: 0, color: 0xffd24d, // "fire" = lay a mine
   },
   mine: {
-    hp: 6, speed: 5.5, radius: 0.95, score: 40, alloy: [0, 1],
+    hp: 6, speed: 5.5, radius: 1.15, score: 40, alloy: [0, 1],
     fireEvery: 0, bulletSpeed: 13, color: 0xff8a3d,
-    fuseRadius: 3.4, // proximity detonation distance
+    fuseRadius: 3.8, // proximity detonation distance
   },
 };
 
 export const BOSS = {
   name: 'GATE SENTINEL',
   baseHp: 950,
-  radius: 5.2,
+  radius: 6.4,
   holdY: 52,
   score: 5200,
   alloy: [110, 150],
@@ -118,7 +121,7 @@ export const BOSS_EVERY = 5; // waves 5, 10, 15… are boss waves
 const lerp = (a, b, t) => a + (b - a) * t;
 
 function lineFormation(spawns, t0, type, count, rng) {
-  const span = lerp(18, 40, rng());
+  const span = lerp(22, 46, rng()); // wider spacing for the larger hulls
   const x0 = lerp(FIELD.xMin + 6, FIELD.xMax - 6 - span * 0, rng()) - span / 2;
   for (let i = 0; i < count; i++) {
     spawns.push({ t: t0 + i * 0.22, type, x: clampX(x0 + (i / Math.max(1, count - 1)) * span) });
@@ -128,7 +131,7 @@ function lineFormation(spawns, t0, type, count, rng) {
 
 function veeFormation(spawns, t0, type, count, rng) {
   const cx = lerp(-10, 10, rng());
-  const gap = 3.6;
+  const gap = 4.6; // wider spacing for the larger hulls
   spawns.push({ t: t0, type, x: clampX(cx) });
   for (let i = 1; i <= Math.floor((count - 1) / 2); i++) {
     spawns.push({ t: t0 + i * 0.16, type, x: clampX(cx - i * gap) });
@@ -152,7 +155,7 @@ function sweepFormation(spawns, t0, type, count, rng) {
 }
 
 function pairFlank(spawns, t0, type, rng) {
-  const inset = lerp(4, 9, rng());
+  const inset = lerp(5, 10, rng());
   spawns.push({ t: t0, type, x: FIELD.xMin + inset });
   spawns.push({ t: t0 + 0.3, type, x: FIELD.xMax - inset });
   return t0 + 2.2;

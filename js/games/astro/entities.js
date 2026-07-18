@@ -692,7 +692,8 @@ export function createAssets() {
 
   function buildBoss() {
     const grp = new THREE.Group();
-    const armor = hullMat(0x2c2440);
+    const armor = hullMat(0x8d80b8); // bright violet alloy, same family as wardens
+    const armorDark = darkMat;
 
     // central core behind an iris of armor segments; the game scales the
     // segments apart when the core "opens" (weak-point window)
@@ -702,35 +703,93 @@ export function createAssets() {
 
     const irisSegs = [];
     const segGeo = G(new THREE.TorusGeometry(3.4, 1.05, 8, 8, Math.PI / 3.4));
+    const segPlateGeo = G(new THREE.TorusGeometry(3.4, 0.5, 6, 8, Math.PI / 4.2));
     for (let i = 0; i < 6; i++) {
       const seg = new THREE.Mesh(segGeo, armor);
       seg.rotation.z = (i / 6) * Math.PI * 2;
       grp.add(seg);
       irisSegs.push(seg);
+      // darker armor plating layered on each iris segment (parented so it
+      // spreads with the iris; transform is relative to the segment)
+      const plate = new THREE.Mesh(segPlateGeo, armorDark);
+      plate.rotation.z = 0.08;
+      plate.position.z = 0.6;
+      seg.add(plate);
     }
 
-    // outer hull ring
-    const hullRing = new THREE.Mesh(G(new THREE.TorusGeometry(5.1, 0.65, 8, 28)), darkMat);
+    // radial structural spokes hub → ring
+    const spokeGeo = G(new THREE.BoxGeometry(0.6, 1.9, 0.5));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const spoke = new THREE.Mesh(spokeGeo, armorDark);
+      spoke.position.set(Math.cos(a) * 4.3, Math.sin(a) * 4.3, 0.1);
+      spoke.rotation.z = a + Math.PI / 2;
+      grp.add(spoke);
+    }
+
+    // outer hull ring + double glowing trim + running lights
+    const hullRing = new THREE.Mesh(G(new THREE.TorusGeometry(5.1, 0.65, 8, 28)), armor);
     grp.add(hullRing);
-    const trim = new THREE.Mesh(G(new THREE.TorusGeometry(5.1, 0.14, 6, 28)), emissiveMat(0xc44dff, 2.0));
+    const trimMat = emissiveMat(0xc44dff, 2.6);
+    const trim = new THREE.Mesh(G(new THREE.TorusGeometry(5.1, 0.14, 6, 28)), trimMat);
     trim.position.z = 0.55;
     grp.add(trim);
+    const trimInner = new THREE.Mesh(G(new THREE.TorusGeometry(4.45, 0.09, 6, 28)), trimMat);
+    trimInner.position.z = 0.4;
+    grp.add(trimInner);
+    const lightGeo = G(new THREE.SphereGeometry(0.22, 6, 5));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      const rl = new THREE.Mesh(lightGeo, trimMat);
+      rl.position.set(Math.cos(a) * 5.1, Math.sin(a) * 5.1, 0.75);
+      hullRing.add(rl); // rides the slowly rotating ring
+    }
 
-    // shoulder cannon pods
+    // command tower on the dorsal hub
+    const tower = new THREE.Mesh(G(new THREE.CylinderGeometry(0.5, 0.75, 1.1, 6)), armorDark);
+    tower.rotation.x = Math.PI / 2;
+    tower.position.set(0, 3.4, 0.9);
+    grp.add(tower);
+    const towerDome = new THREE.Mesh(G(new THREE.SphereGeometry(0.4, 8, 6)), coreMat);
+    towerDome.position.set(0, 3.4, 1.55);
+    grp.add(towerDome);
+
+    // shoulder cannon pods with twin barrels
     const podGeo = G(new THREE.BoxGeometry(2.3, 1.7, 1.7));
+    const podPlateGeo = G(new THREE.BoxGeometry(2.5, 0.5, 1.9));
+    const barrelGeo = G(new THREE.CylinderGeometry(0.14, 0.17, 1.6, 6));
     const podTips = [];
     for (const side of [-1, 1]) {
       const pod = new THREE.Mesh(podGeo, armor);
       pod.position.set(side * 6.6, 0.4, 0);
       grp.add(pod);
-      const tipMat = emissiveMat(0xff5c6a, 2.2);
+      const podPlate = new THREE.Mesh(podPlateGeo, armorDark);
+      podPlate.position.set(side * 6.6, 1.0, 0.2);
+      grp.add(podPlate);
+      for (const bx of [-0.45, 0.45]) {
+        const barrel = new THREE.Mesh(barrelGeo, armorDark);
+        barrel.position.set(side * 6.6 + bx, -0.9, 0.2);
+        grp.add(barrel);
+      }
+      const tipMat = emissiveMat(0xff5c6a, 2.4);
       const tip = new THREE.Mesh(G(new THREE.CylinderGeometry(0.24, 0.3, 1.1, 8)), tipMat);
-      tip.position.set(side * 6.6, -0.75, 0);
+      tip.position.set(side * 6.6, -1.6, 0.2);
       grp.add(tip);
       podTips.push(tipMat);
     }
 
+    // rear thruster glows (dorsal edge, away from the player)
+    const thrusterMat = additiveMat(0x9f7bff, 0.8);
+    for (const tx of [-2.2, 0, 2.2]) {
+      const th = new THREE.Mesh(glowGeo, thrusterMat);
+      th.scale.setScalar(0.8);
+      th.position.set(tx, 5.6, 0);
+      grp.add(th);
+    }
+
     grp.userData.refs = { core, coreMat, irisSegs, podTips, hullRing };
+    // proportional presence to match the 1.5× enemy fleet (hitbox in data.js)
+    grp.scale.setScalar(1.25);
     return grp;
   }
 
@@ -786,8 +845,9 @@ export function createAssets() {
     return t;
   })();
 
-  const tracerGeo = G(new THREE.PlaneGeometry(0.72, 3.9));
-  const plasmaGeo = G(new THREE.PlaneGeometry(2.2, 2.2));
+  // Projectile footprints scaled to the 1.45×/1.5× ship ratio
+  const tracerGeo = G(new THREE.PlaneGeometry(0.85, 4.6));
+  const plasmaGeo = G(new THREE.PlaneGeometry(2.6, 2.6));
   const tracerMat = M(
     new THREE.MeshBasicMaterial({
       map: tracerTex,
@@ -826,7 +886,7 @@ export function createAssets() {
     const grp = new THREE.Group();
     // solid core keeps the hard occluding edge (never mistaken for a star)…
     const core = new THREE.Mesh(orbGeo, cm);
-    core.scale.setScalar(0.9);
+    core.scale.setScalar(1.05);
     // …while the sprite supplies the white-hot plasma falloff around it
     const sprite = new THREE.Mesh(plasmaGeo, pm);
     sprite.position.z = 0.05;
@@ -1238,7 +1298,7 @@ export function updateBoss(b, dt, sim) {
         const frac = sw.fired / (sw.count - 1);
         const ang = -Math.PI / 2 + (frac - 0.5) * (Math.PI * 0.62) * sw.dir;
         const sp = BOSS.bulletSpeed * sim.diff.bulletMul * 1.1;
-        sim.fireBolt(b.x, b.y - 4, Math.cos(ang) * sp, Math.sin(ang) * sp, 0xff5c6a);
+        sim.fireBolt(b.x, b.y - 5.5, Math.cos(ang) * sp, Math.sin(ang) * sp, 0xff5c6a);
         sw.fired++;
       }
       if (sw.fired >= sw.count) b.sweep = null;

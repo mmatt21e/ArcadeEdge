@@ -610,7 +610,13 @@ export default function createGame(ctx) {
       kind, x, y, value,
       vy: -PICKUPS.driftSpeed, vx: (run.rng() - 0.5) * 3,
       life: PICKUPS.life,
-      mesh: (() => { const m = assets.buildPickup(kind); m.position.set(x, y, 0); world.scene.add(m); return m; })(),
+      mesh: (() => {
+        const m = assets.buildPickup(kind);
+        m.scale.setScalar(1.3); // proportional to the larger fleet
+        m.position.set(x, y, 0);
+        world.scene.add(m);
+        return m;
+      })(),
     });
   }
 
@@ -619,9 +625,9 @@ export default function createGame(ctx) {
    * ====================================================================== */
 
   function explosion(x, y, colorHex, big = false) {
-    world.sparks.burst({ pos: { x, y, z: 0 }, count: big ? 60 : 26, color: colorHex, speed: big ? 26 : 16, life: big ? 0.9 : 0.55, size: big ? 2.6 : 1.8 });
-    world.sparks.burst({ pos: { x, y, z: 0 }, count: big ? 30 : 12, color: 0xffffff, speed: big ? 14 : 9, life: 0.3, size: 1.2 });
-    world.rings.spawn({ x, y, z: 0 }, colorHex, big ? 16 : 7, big ? 0.7 : 0.45);
+    world.sparks.burst({ pos: { x, y, z: 0 }, count: big ? 60 : 26, color: colorHex, speed: big ? 28 : 17, life: big ? 0.9 : 0.55, size: big ? 3.1 : 2.2 });
+    world.sparks.burst({ pos: { x, y, z: 0 }, count: big ? 30 : 12, color: 0xffffff, speed: big ? 15 : 10, life: 0.3, size: 1.5 });
+    world.rings.spawn({ x, y, z: 0 }, colorHex, big ? 19 : 9, big ? 0.7 : 0.45);
     world.lights.flash({ x, y, z: 0 }, colorHex, big ? 6 : 3, big ? 0.5 : 0.3);
     world.addShake(big ? 0.55 : 0.2);
     gameAudio.explode(big);
@@ -989,7 +995,7 @@ export default function createGame(ctx) {
       p.mesh.rotation.z += dt * 2.4;
       p.mesh.rotation.x += dt * 1.1;
 
-      if (d < 1.9) {
+      if (d < 2.4) {
         collectPickup(p);
         world.scene.remove(p.mesh);
         pickups.splice(i, 1);

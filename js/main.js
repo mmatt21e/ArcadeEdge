@@ -21,7 +21,7 @@ import { Router } from './router.js';
 import { gameStore, settings } from './storage.js';
 import { dailyLabel, dailySeed, el } from './util.js';
 
-export const APP_VERSION = '0.4.1';
+export const APP_VERSION = '0.4.2';
 
 /* --------------------------------------------------------------------------
  * Vendored-script loader (UMD globals like THREE). Each file is injected as

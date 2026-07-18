@@ -4,6 +4,19 @@ All notable changes to Arcade Edge are documented here.
 Versioning follows [semantic versioning](https://semver.org/); the service
 worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
 
+## [0.4.2] - 2026-07-18
+
+### Changed
+- Gate Sentinel given the fleet detail treatment: bright violet alloy
+  armor, layered iris plating, structural spokes, double glowing trim
+  rings with running lights riding the rotating hull, command tower and
+  dome, twin-barrel shoulder pods, rear thruster glows; 1.25× presence.
+- Proportional ratio pass to match the larger ships: enemy and boss
+  hitboxes track the new visual sizes (kept slightly inside the artwork),
+  wider formation spacing, larger tracer/plasma footprints, bigger
+  pickups with a wider collect radius, scaled-up explosion effects, and a
+  wider graze window. Player hit sphere intentionally unchanged.
+
 ## [0.4.1] - 2026-07-18
 
 ### Changed
