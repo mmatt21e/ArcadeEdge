@@ -96,7 +96,7 @@ export function renderLibrary(root, ctx) {
     el(
       'footer',
       'lib-footer',
-      `Arcade Edge v${ctx.version} · works fully offline · ${GAMES.filter((g) => g.status === 'ready').length} game live, ${GAMES.filter((g) => g.status === 'soon').length} in development`
+      `Arcade Edge v${ctx.version} · works fully offline · ${GAMES.filter((g) => g.status === 'ready').length} game${GAMES.filter((g) => g.status === 'ready').length === 1 ? '' : 's'} live, ${GAMES.filter((g) => g.status === 'soon').length} in development`
     )
   );
 

@@ -21,7 +21,7 @@
 
 'use strict';
 
-const CACHE_VERSION = 'arcade-edge-v0.5.0';
+const CACHE_VERSION = 'arcade-edge-v0.6.0';
 
 const PRECACHE = [
   // -- shell -----------------------------------------------------------------
@@ -49,6 +49,12 @@ const PRECACHE = [
   './js/games/astro/world.js',
   './js/games/astro/entities.js',
   './js/games/astro/data.js',
+
+  // -- game #2: Turbo Titan Arena --------------------------------------------
+  './js/games/titan/game.js',
+  './js/games/titan/world.js',
+  './js/games/titan/entities.js',
+  './js/games/titan/data.js',
 
   // -- vendored libraries (never loaded from a CDN) --------------------------
   './vendor/three.min.js',

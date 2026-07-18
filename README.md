@@ -1,10 +1,16 @@
 # Arcade Edge
 
 A personal arcade cabinet as an installable PWA — a cinematic game library
-shell around one flagship title, **Astro Blaster Elite**: a deep-space
-fleet-defense shooter with WebGL rendering (Three.js + UnrealBloom/FXAA),
-persistent upgrades, unlockable hulls, a boss cycle, daily challenges, and a
-local rival leaderboard.
+shell around two flagship titles:
+
+- **Astro Blaster Elite** — a deep-space fleet-defense shooter with WebGL
+  rendering (Three.js + UnrealBloom/FXAA), persistent upgrades, unlockable
+  hulls, a boss cycle, daily challenges, and a local rival leaderboard.
+- **Turbo Titan Arena** — arcade monster-truck combat in a floodlit stadium:
+  ramp jumps with flip/spin tricks, drift-charged boost, chained wreck
+  combos with big on-screen callouts, three rotating arenas with distinct
+  hazards, the MegaTitan champion boss, unlockable trucks, a scrap-funded
+  workshop, daily challenges, and a trash-talking rival leaderboard.
 
 Pure static site: **no build step, no npm, no backend, no CDN**. Everything
 (including Three.js) is vendored in the repo, pre-cached by a service
@@ -139,6 +145,7 @@ the worker to bypass caching entirely.
 | `js/install.js`, `js/library.js`, `js/router.js` | Install flow, library screen, hash router |
 | `js/audio.js`, `js/input.js`, `js/storage.js`, `js/menu.js`, `js/keyart.js`, `js/util.js` | Shared core for all games |
 | `js/games/astro/` | Astro Blaster Elite (`data` / `world` / `entities` / `game`) |
+| `js/games/titan/` | Turbo Titan Arena (`data` / `world` / `entities` / `game`) |
 | `vendor/` | Three.js r128 + post-processing (vendored; see `vendor/VENDOR.md`) |
 | `sw.js`, `manifest.json`, `icons/` | PWA layer |
 | `GAME_TEMPLATE.md` | How to add a game |

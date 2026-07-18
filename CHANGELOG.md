@@ -4,6 +4,33 @@ All notable changes to Arcade Edge are documented here.
 Versioning follows [semantic versioning](https://semver.org/); the service
 worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
 
+## [0.6.0] - 2026-07-18
+
+### Added
+- Second flagship game: **Turbo Titan Arena** — arcade monster-truck combat
+  in a floodlit stadium (Three.js WebGL, UnrealBloom + FXAA, gravity-aware
+  particle pools, chase camera with roll/shake/FOV punches, slow-mo on
+  spectacular wrecks).
+- Trick & style engine: ramp launches and bounce pads, air control for
+  flips/spins, air slams with shockwaves, near-misses, drift-to-boost, and a
+  decaying combo multiplier — all with big escalating HUD callouts
+  ("WRECKED!", "DOUBLE FLIP!", "RAMPAGE ×5!") and score pop-ups.
+- Three rotating arenas with distinct hazards and destructibles
+  (Thunderdome crush cars/ramps, Scrapyard chained explosive barrels + oil
+  slicks, Neon Heights bounce pads + shock pylons).
+- The MegaTitan champion boss every 4th round: telegraphed leap-slams to
+  dodge or jump, a post-slam counter-attack window, fireworks on victory.
+- Persistent progression: scrap economy, six workshop upgrade tracks, three
+  unlockable trucks with distinct handling (Brawler / Viper / Mammoth).
+- Circuit standings: nine rival drivers whose scores scale with the player's
+  best — with light trash talk from whoever finishes just above you — plus
+  overtake toasts mid-run and a personal-best celebration.
+- Daily challenge (seeded, four rotating modifiers), Championship mode
+  (unlocked by wrecking the MegaTitan), nine achievements, synthesized
+  engine/crowd/music audio, haptics, and gamepad support.
+- New stadium key-art on the library card (replaces the Neon Drift X
+  coming-soon slot); the card shows the game's saved best score.
+
 ## [0.5.0] - 2026-07-18
 
 ### Added

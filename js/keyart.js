@@ -145,74 +145,102 @@ function artAstro() {
 }
 
 /* ==========================================================================
- * NEON DRIFT X — synth dusk, perspective grid, glowing track ribbon.
+ * TURBO TITAN ARENA — floodlit stadium bowl, monster truck catching big air
+ * over a row of crushed cars, fireworks over the crowd.
  * ======================================================================== */
-function artDrift() {
-  const p = 'ka-drift';
-  const rng = mulberry32(strSeed('drift'));
-  const HZ = 218; // horizon y
+function artTitan() {
+  const p = 'ka-titan';
+  const rng = mulberry32(strSeed('titan'));
+  const HZ = 208; // stand rail / dirt line
 
-  // perspective grid on the ground plane
-  let grid = '';
-  for (let i = -8; i <= 8; i++) {
-    grid += `<line x1="320" y1="${HZ}" x2="${320 + i * 110}" y2="${H + 20}" stroke="#ff2d78" stroke-opacity="0.16" stroke-width="1"/>`;
-  }
-  for (let i = 1; i <= 7; i++) {
-    const y = HZ + Math.pow(i / 7, 1.8) * (H - HZ);
-    grid += `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="#ff2d78" stroke-opacity="${(0.08 + i * 0.02).toFixed(2)}" stroke-width="1"/>`;
+  // crowd: bands of tiny bright dots above the rail
+  const crowdColors = ['#ffce54', '#ff5c8a', '#63e6ff', '#63ff8a', '#ffffff'];
+  let crowd = '';
+  for (let row = 0; row < 6; row++) {
+    const y = HZ - 16 - row * 15;
+    for (let i = 0; i < 90; i++) {
+      const x = rng() * W;
+      const c = crowdColors[Math.floor(rng() * crowdColors.length)];
+      crowd += `<circle cx="${x.toFixed(0)}" cy="${(y + (rng() - 0.5) * 7).toFixed(0)}" r="${(1 + rng() * 1.3).toFixed(1)}" fill="${c}" opacity="${(0.25 + rng() * 0.5).toFixed(2)}"/>`;
+    }
   }
 
-  // skyline silhouettes
-  let sky = '';
-  let x = 0;
-  while (x < W) {
-    const w = 18 + rng() * 40;
-    const h = 12 + rng() * 46;
-    sky += `<rect x="${x.toFixed(0)}" y="${(HZ - h).toFixed(0)}" width="${w.toFixed(0)}" height="${h.toFixed(0)}" fill="#0c0618"/>`;
-    x += w + rng() * 14;
+  // firework bursts in the night sky
+  let fireworks = '';
+  for (const [fx, fy, fr, fc] of [[112, 52, 26, '#ffce54'], [520, 40, 32, '#ff5c8a'], [430, 84, 18, '#63e6ff']]) {
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      fireworks += `<line x1="${fx}" y1="${fy}" x2="${(fx + Math.cos(a) * fr).toFixed(0)}" y2="${(fy + Math.sin(a) * fr).toFixed(0)}" stroke="${fc}" stroke-opacity="0.75" stroke-width="1.6" stroke-linecap="round"/>`;
+    }
+    fireworks += `<circle cx="${fx}" cy="${fy}" r="3.2" fill="#fff"/>`;
   }
 
   const defs =
     `<linearGradient id="${p}-sky" x1="0" y1="0" x2="0" y2="1">` +
-    `<stop offset="0" stop-color="#12081f"/>` +
-    `<stop offset="0.55" stop-color="#3a0f45"/>` +
-    `<stop offset="1" stop-color="#8a1e4e"/>` +
+    `<stop offset="0" stop-color="#04060f"/>` +
+    `<stop offset="0.7" stop-color="#0c1230"/>` +
+    `<stop offset="1" stop-color="#1c2740"/>` +
     `</linearGradient>` +
-    `<linearGradient id="${p}-sun" x1="0" y1="0" x2="0" y2="1">` +
-    `<stop offset="0" stop-color="#ffc46b"/>` +
-    `<stop offset="1" stop-color="#ff2d78"/>` +
+    `<linearGradient id="${p}-dirt" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="#7a5a34"/>` +
+    `<stop offset="1" stop-color="#4c3a1c"/>` +
     `</linearGradient>` +
-    `<linearGradient id="${p}-ground" x1="0" y1="0" x2="0" y2="1">` +
-    `<stop offset="0" stop-color="#140a20"/>` +
-    `<stop offset="1" stop-color="#05030c"/>` +
+    `<linearGradient id="${p}-truck" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="#4a8aff"/>` +
+    `<stop offset="0.6" stop-color="#2a6df4"/>` +
+    `<stop offset="1" stop-color="#123a8e"/>` +
     `</linearGradient>` +
-    `<linearGradient id="${p}-ribbon" x1="0" y1="1" x2="1" y2="0">` +
-    `<stop offset="0" stop-color="#3fd9ff"/>` +
-    `<stop offset="1" stop-color="#ff2d78"/>` +
-    `</linearGradient>` +
-    glowDefs(`${p}-glow`, 8) +
-    `<clipPath id="${p}-skyclip"><rect x="0" y="0" width="${W}" height="${HZ}"/></clipPath>` +
+    glowDefs(`${p}-glow`, 7) +
+    glowDefs(`${p}-soft`, 3) +
     vignette(p);
 
-  const ribbon = `M 120 ${H + 10} C 240 300, 250 260, 320 ${HZ + 2}`;
-
   const layers =
-    `<rect width="${W}" height="${HZ}" fill="url(#${p}-sky)"/>` +
-    stars(rng, 45, HZ - 70, '#ffd9e8') +
-    // setting sun clipped to the sky
-    `<g clip-path="url(#${p}-skyclip)">` +
-    `<circle cx="320" cy="${HZ + 26}" r="86" fill="url(#${p}-sun)"/>` +
-    `<circle cx="320" cy="${HZ + 26}" r="96" fill="#ff5c8a" opacity="0.35" filter="url(#${p}-glow)"/>` +
-    `<rect x="224" y="${HZ - 34}" width="192" height="5" fill="#12081f" opacity="0.9"/>` +
-    `<rect x="224" y="${HZ - 18}" width="192" height="7" fill="#12081f" opacity="0.9"/>` +
+    `<rect width="${W}" height="${H}" fill="url(#${p}-sky)"/>` +
+    fireworks +
+    crowd +
+    // floodlight masts with hot heads
+    `<g>` +
+    `<rect x="86" y="18" width="5" height="176" fill="#151b2c"/>` +
+    `<rect x="70" y="10" width="38" height="12" rx="3" fill="#fff5d8"/>` +
+    `<rect x="70" y="10" width="38" height="12" rx="3" fill="#fff5d8" opacity="0.8" filter="url(#${p}-glow)"/>` +
+    `<rect x="548" y="26" width="5" height="168" fill="#151b2c"/>` +
+    `<rect x="532" y="18" width="38" height="12" rx="3" fill="#fff5d8"/>` +
+    `<rect x="532" y="18" width="38" height="12" rx="3" fill="#fff5d8" opacity="0.8" filter="url(#${p}-glow)"/>` +
     `</g>` +
-    sky +
-    `<rect y="${HZ}" width="${W}" height="${H - HZ}" fill="url(#${p}-ground)"/>` +
-    grid +
-    // the drift line: glowing ribbon sweeping to the vanishing point
-    `<path d="${ribbon}" fill="none" stroke="url(#${p}-ribbon)" stroke-width="14" stroke-linecap="round" opacity="0.55" filter="url(#${p}-glow)"/>` +
-    `<path d="${ribbon}" fill="none" stroke="#eaffff" stroke-width="2.4" stroke-linecap="round" opacity="0.95"/>` +
-    `<path d="M 170 ${H + 10} C 274 306, 278 268, 330 ${HZ + 4}" fill="none" stroke="#ff2d78" stroke-width="1.6" opacity="0.8"/>` +
+    // ad-board rail + dirt floor
+    `<rect y="${HZ - 10}" width="${W}" height="10" fill="#11141f"/>` +
+    `<rect x="20" y="${HZ - 9}" width="70" height="7" fill="#ffce54" opacity="0.8"/>` +
+    `<rect x="130" y="${HZ - 9}" width="60" height="7" fill="#ff5c8a" opacity="0.7"/>` +
+    `<rect x="250" y="${HZ - 9}" width="80" height="7" fill="#63e6ff" opacity="0.7"/>` +
+    `<rect x="400" y="${HZ - 9}" width="64" height="7" fill="#63ff8a" opacity="0.7"/>` +
+    `<rect x="520" y="${HZ - 9}" width="76" height="7" fill="#ffce54" opacity="0.8"/>` +
+    `<rect y="${HZ}" width="${W}" height="${H - HZ}" fill="url(#${p}-dirt)"/>` +
+    // crushed cars to clear
+    `<g>` +
+    `<rect x="252" y="300" width="88" height="20" rx="7" fill="#8a2a20"/>` +
+    `<rect x="264" y="294" width="60" height="10" rx="5" fill="#5c1c14"/>` +
+    `<rect x="348" y="302" width="86" height="18" rx="7" fill="#1f6e3c"/>` +
+    `<rect x="360" y="296" width="58" height="10" rx="5" fill="#124424"/>` +
+    `</g>` +
+    // dirt kick behind the launch
+    `<ellipse cx="204" cy="308" rx="46" ry="12" fill="#c8a060" opacity="0.35" filter="url(#${p}-glow)"/>` +
+    // THE TRUCK — mid-air, nose up, huge wheels
+    `<g transform="rotate(-14 330 208)">` +
+    `<rect x="270" y="182" width="120" height="34" rx="9" fill="url(#${p}-truck)"/>` +
+    `<rect x="298" y="160" width="62" height="30" rx="7" fill="url(#${p}-truck)"/>` +
+    `<rect x="304" y="166" width="34" height="17" rx="4" fill="#0e1622"/>` +
+    `<rect x="270" y="196" width="120" height="5" fill="#ffa53d"/>` +
+    `<rect x="386" y="186" width="7" height="26" rx="2" fill="#ffa53d"/>` +
+    `<rect x="386" y="186" width="7" height="26" rx="2" fill="#ffa53d" opacity="0.7" filter="url(#${p}-soft)"/>` +
+    // wheels hanging in the air
+    `<circle cx="292" cy="228" r="26" fill="#14161c"/>` +
+    `<circle cx="292" cy="228" r="12" fill="#b9c2d4"/>` +
+    `<circle cx="378" cy="228" r="26" fill="#14161c"/>` +
+    `<circle cx="378" cy="228" r="12" fill="#b9c2d4"/>` +
+    `</g>` +
+    // motion streaks off the launch arc
+    `<path d="M 150 296 Q 230 218 300 196" fill="none" stroke="#ffce54" stroke-opacity="0.5" stroke-width="3" stroke-linecap="round" filter="url(#${p}-soft)"/>` +
+    `<path d="M 168 306 Q 244 238 306 214" fill="none" stroke="#ffa53d" stroke-opacity="0.3" stroke-width="2" stroke-linecap="round"/>` +
     vignetteRect(p);
 
   return svgWrap(defs, layers);
@@ -412,7 +440,7 @@ function artVector() {
 
 const GENERATORS = {
   astro: artAstro,
-  drift: artDrift,
+  titan: artTitan,
   obsidian: artObsidian,
   halcyon: artHalcyon,
   vector: artVector,
