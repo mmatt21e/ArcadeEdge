@@ -4,6 +4,27 @@ All notable changes to Arcade Edge are documented here.
 Versioning follows [semantic versioning](https://semver.org/); the service
 worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
 
+## [0.3.0] - 2026-07-18
+
+### Added
+- Repositionable touch controls: a new "Adjust Controls" option in the
+  pause menu lets players drag the virtual stick, FIRE/NOVA buttons, and
+  pause button anywhere on screen; the layout is saved and applies to
+  every game in the arcade.
+- Per-enemy health bars for at-a-glance target readability.
+- Playfield edge rails marking the flyable corridor.
+
+### Changed
+- Camera reworked to a near-top-down vertical-shooter view: the whole
+  battlefield reads at a glance (player bottom-center, hostiles descending,
+  bolts as clean vertical tracers) instead of the previous oblique chase
+  perspective.
+- Richer photographic-style nebula backdrop (warm dust banks + cool
+  ionized regions + dense star texture), soft round starfield sprites,
+  brighter enemy hulls, larger enemy visual scale, brighter tracer and
+  enemy-bolt visuals.
+- More vertical maneuvering room for the player ship.
+
 ## [0.2.0] - 2026-07-18
 
 ### Added

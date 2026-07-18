@@ -571,11 +571,20 @@ export default function createGame(ctx) {
    * PROJECTILES / PICKUPS (pooled)
    * ====================================================================== */
 
+  /** Scale an enemy's overhead health bar to its current hp. */
+  function syncHpBar(e) {
+    const hb = e.mesh && e.mesh.userData.hpBar;
+    if (!hb) return;
+    const s = clamp(e.hp / e.maxHp, 0, 1);
+    hb.fill.scale.x = Math.max(0.001, hb.w * s);
+    hb.fill.position.x = -hb.w * (1 - s) * 0.5;
+  }
+
   function fireBolt(kind, x, y, vx, vy, colorHex) {
     let b;
     if (kind === 'player') {
       b = boltPool.player.pop();
-      if (!b) b = { mesh: assets.buildPlayerBolt(0x7ae8ff) };
+      if (!b) b = { mesh: assets.buildPlayerBolt() };
     } else {
       let pool = boltPool.enemy.get(colorHex);
       if (!pool) { pool = []; boltPool.enemy.set(colorHex, pool); }
@@ -651,7 +660,10 @@ export default function createGame(ctx) {
       for (const other of enemies) {
         if (other === e || other.dead) continue;
         const d = Math.hypot(other.x - e.x, other.y - e.y);
-        if (d < 7) other.hp -= 22;
+        if (d < 7) {
+          other.hp -= 22;
+          syncHpBar(other);
+        }
       }
     }
 
@@ -705,6 +717,7 @@ export default function createGame(ctx) {
       if (Math.hypot(e.x - run.x, e.y - run.y) < PLAYER.novaRadius) {
         e.hp -= PLAYER.novaDamage;
         if (e.hp <= 0) killEnemy(e, i);
+        else syncHpBar(e);
       }
     }
     if (boss && Math.hypot(boss.x - run.x, boss.y - run.y) < PLAYER.novaRadius) {
@@ -887,6 +900,7 @@ export default function createGame(ctx) {
         e.hp -= 40;
         damagePlayer();
         if (e.hp <= 0) { killEnemy(e, i); continue; }
+        syncHpBar(e);
       }
     }
 
@@ -922,6 +936,7 @@ export default function createGame(ctx) {
             gameAudio.hitEnemy();
             hit = true;
             if (e.hp <= 0) killEnemy(e, j);
+            else syncHpBar(e);
             break;
           }
         }
@@ -1119,12 +1134,26 @@ export default function createGame(ctx) {
     mode = 'paused';
     audio.duck(true);
     gameAudio.setEngine(0);
+    showPauseMenu();
+  }
+
+  function showPauseMenu() {
     openOverlay = ui.pauseMenu({
       title: 'Paused',
       subtitle: `${run.modeLabel} · WAVE ${run.wave} · ${fmt(run.score)}`,
       onResume: () => { openOverlay = null; audio.duck(false); lastT = performance.now(); mode = 'playing'; },
       onRestart: () => { openOverlay = null; audio.duck(false); startRun(run.modeId); },
       onQuit: () => { openOverlay = null; audio.duck(false); ctx.exit(); },
+      // Touch devices: drag the on-screen controls anywhere; saved globally.
+      extraButtons: input.hasTouch()
+        ? [{
+            label: 'Adjust Controls',
+            cb: () => {
+              openOverlay = null;
+              input.enterLayoutEdit(() => showPauseMenu());
+            },
+          }]
+        : [],
     });
   }
 

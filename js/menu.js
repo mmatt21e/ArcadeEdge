@@ -60,7 +60,8 @@ function menuButton(label, onClick, className = '') {
  * ------------------------------------------------------------------------ */
 
 /**
- * opts: { title?, subtitle?, onResume, onRestart, onQuit }
+ * opts: { title?, subtitle?, onResume, onRestart, onQuit,
+ *         extraButtons?: [{ label, cb }] }   // inserted before Return to Arcade
  * Esc (and the browser Back-style gesture of pressing Esc again) resumes.
  * The mute button reflects and toggles the GLOBAL mute setting.
  * Returns { close() }.
@@ -90,6 +91,10 @@ export function pauseMenu(opts) {
     muteBtn.querySelector('span').textContent = muteLabel();
   });
   stack.appendChild(muteBtn);
+
+  for (const extra of opts.extraButtons || []) {
+    stack.appendChild(menuButton(extra.label, () => finish(extra.cb)));
+  }
 
   stack.appendChild(menuButton('Return to Arcade', () => finish(opts.onQuit), 'danger'));
 

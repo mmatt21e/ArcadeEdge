@@ -23,7 +23,7 @@ export const FIELD = {
 
 export const PLAYER = {
   yMin: 0,
-  yMax: 15,
+  yMax: 24, // top-down view opens up more vertical maneuvering room
   baseHp: 3,
   baseDamage: 6,
   baseRof: 7.0, // shots per second

@@ -271,37 +271,64 @@ class LightPool {
  * ======================================================================== */
 
 function makeNebulaTexture() {
+  // Photographic-style deep-sky field: layered warm dust (rust/amber) and
+  // cool ionized regions (blue/violet) over black, with dark dust lanes and
+  // a dense baked starfield. Rendered once at 1024² and reused.
+  const S = 1024;
   const c = document.createElement('canvas');
-  c.width = c.height = 512;
+  c.width = c.height = S;
   const g = c.getContext('2d');
 
-  g.fillStyle = '#04060d';
-  g.fillRect(0, 0, 512, 512);
+  g.fillStyle = '#030408';
+  g.fillRect(0, 0, S, S);
 
-  const blob = (x, y, r, color, alpha) => {
+  const blob = (x, y, r, color, alpha, comp = 'lighter') => {
     const grad = g.createRadialGradient(x, y, 0, x, y, r);
     grad.addColorStop(0, color);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalCompositeOperation = comp;
     g.globalAlpha = alpha;
     g.fillStyle = grad;
-    g.fillRect(0, 0, 512, 512);
+    g.fillRect(0, 0, S, S);
   };
 
-  blob(150, 330, 260, 'rgba(38, 120, 190, 1)', 0.34);
-  blob(360, 160, 300, 'rgba(96, 60, 190, 1)', 0.32);
-  blob(430, 380, 200, 'rgba(24, 80, 140, 1)', 0.26);
-  blob(240, 120, 150, 'rgba(160, 80, 220, 1)', 0.18);
-  blob(90, 90, 120, 'rgba(40, 160, 200, 1)', 0.16);
+  // cool ionized regions (upper field)
+  blob(300, 240, 460, 'rgba(46, 96, 170, 1)', 0.62);
+  blob(660, 150, 380, 'rgba(90, 70, 180, 1)', 0.52);
+  blob(150, 90, 260, 'rgba(60, 140, 190, 1)', 0.38);
+  blob(840, 360, 280, 'rgba(50, 80, 160, 1)', 0.38);
 
-  // fine grain so the gradient doesn't band
-  g.globalAlpha = 0.05;
+  // warm dust banks (lower field — the "mountains" of the vista)
+  blob(520, 800, 480, 'rgba(140, 74, 48, 1)', 0.78);
+  blob(220, 880, 360, 'rgba(120, 58, 44, 1)', 0.66);
+  blob(820, 740, 340, 'rgba(150, 92, 50, 1)', 0.56);
+  blob(640, 560, 260, 'rgba(170, 110, 70, 1)', 0.36);
+
+  // bright emission cores
+  blob(430, 420, 130, 'rgba(200, 190, 230, 1)', 0.26);
+  blob(700, 500, 90, 'rgba(230, 210, 190, 1)', 0.2);
+
+  // dark dust lanes carved back over the glow
+  const seededRand = (() => { let s = 1234567; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  for (let i = 0; i < 26; i++) {
+    blob(seededRand() * S, 380 + seededRand() * 620, 60 + seededRand() * 170,
+      'rgba(4, 5, 10, 1)', 0.12 + seededRand() * 0.16, 'source-over');
+  }
+
+  // faint baked starfield — kept small and dim; the MOVING star layers
+  // (Points with soft sprites) carry the star show. Hard bright texels
+  // would magnify into squares at this plane scale.
+  g.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 2600; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    g.fillStyle = Math.random() < 0.5 ? '#9fd9ff' : '#c9a6ff';
+    const x = seededRand() * S;
+    const y = seededRand() * S;
+    const mag = seededRand();
+    g.globalAlpha = 0.08 + mag * 0.3;
+    g.fillStyle = mag > 0.5 ? '#dce8ff' : '#9fb4d8';
     g.fillRect(x, y, 1, 1);
   }
   g.globalAlpha = 1;
+  g.globalCompositeOperation = 'source-over';
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -311,6 +338,23 @@ function makeNebulaTexture() {
 /* ==========================================================================
  * Starfield layer
  * ======================================================================== */
+
+let starSprite = null;
+function getStarSprite() {
+  // Soft round sprite so Points render as glows, not hard squares.
+  if (starSprite) return starSprite;
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.7)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 32, 32);
+  starSprite = new THREE.CanvasTexture(c);
+  return starSprite;
+}
 
 function makeStars(count, size, opacity, zRange) {
   const geo = new THREE.BufferGeometry();
@@ -324,10 +368,12 @@ function makeStars(count, size, opacity, zRange) {
   const mat = new THREE.PointsMaterial({
     color: 0xcfe4ff,
     size,
+    map: getStarSprite(),
     sizeAttenuation: true,
     transparent: true,
     opacity,
     depthWrite: false,
+    blending: THREE.AdditiveBlending,
     fog: false,
   });
   const pts = new THREE.Points(geo, mat);
@@ -356,12 +402,18 @@ export class World {
     this.renderer.toneMappingExposure = 1.1;
     container.appendChild(this.renderer.domElement);
 
-    /* ---- scene & camera ---- */
+    /* ---- scene & camera ----
+     * Near-top-down "shmup" framing: the camera hangs high above the play
+     * plane looking almost straight down, so the whole battlefield reads at
+     * a glance — player bottom-center, hostiles descending from the top,
+     * bolts as clean vertical tracers. A small look-ahead offset keeps just
+     * enough perspective for the 3D models to have depth. */
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x060a16, 0.004);
+    this.scene.fog = new THREE.FogExp2(0x060a16, 0.0022);
 
-    this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 600);
-    this.baseFov = 62;
+    this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 600);
+    this.baseFov = 58;
+    this.camZ = 80; // recomputed in resize() so the field always fits
     this.fovKick = 0;
     this.trauma = 0;
     this.followX = 0; // set every frame from player position
@@ -369,7 +421,7 @@ export class World {
     this._shakeT = 0;
 
     /* ---- lights ---- */
-    this.scene.add(new THREE.AmbientLight(0x2a3452, 0.85));
+    this.scene.add(new THREE.AmbientLight(0x38425e, 1.1));
     const key = new THREE.DirectionalLight(0xa8c4ff, 1.0);
     key.position.set(-24, -14, 38);
     this.scene.add(key);
@@ -378,45 +430,65 @@ export class World {
     this.scene.add(rim);
 
     /* ---- environment ---- */
+    // Full-frame nebula floor far beneath the play plane — the photographic
+    // deep-space backdrop the whole scene sits on.
     this._nebTex = makeNebulaTexture();
+    // Sized so the viewport sees roughly half the texture — enough that the
+    // warm and cool regions both read, and baked stars stay pixel-sized.
     const backdrop = new THREE.Mesh(
-      new THREE.PlaneGeometry(560, 340),
+      new THREE.PlaneGeometry(300, 300),
       new THREE.MeshBasicMaterial({ map: this._nebTex, depthWrite: false, fog: false })
     );
-    backdrop.position.set(0, 230, 30);
-    backdrop.rotation.x = Math.PI / 2.6;
+    backdrop.position.set(0, 34, -60);
     this.scene.add(backdrop);
     this._backdrop = backdrop;
 
-    // The Meridian Gate — a colossal ring on the horizon, emissive trim
-    // catching the bloom. Slow rotation sells the scale.
+    // The Meridian Gate — a distant ring station near the top of the field,
+    // emissive trim catching the bloom. Slow rotation sells the scale.
     this.gate = new THREE.Group();
     const gateBody = new THREE.Mesh(
-      new THREE.TorusGeometry(58, 3.1, 10, 64),
-      new THREE.MeshStandardMaterial({ color: 0x1a2233, metalness: 0.85, roughness: 0.45 })
+      new THREE.TorusGeometry(22, 1.9, 10, 64),
+      new THREE.MeshStandardMaterial({ color: 0x141b2a, metalness: 0.85, roughness: 0.45 })
     );
     const gateTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(58, 0.5, 8, 64),
+      new THREE.TorusGeometry(22, 0.32, 8, 64),
       new THREE.MeshStandardMaterial({
         color: 0x0a1420,
         emissive: 0x2fb8dd,
-        emissiveIntensity: 2.2,
+        emissiveIntensity: 1.5,
         metalness: 0.4,
         roughness: 0.4,
       })
     );
-    gateTrim.position.z = 2.4;
+    gateTrim.position.z = 1.4;
     this.gate.add(gateBody, gateTrim);
-    this.gate.position.set(4, 195, 26);
-    this.gate.rotation.x = Math.PI / 2.35;
+    this.gate.position.set(0, 97, -52);
     this.scene.add(this.gate);
 
-    /* ---- starfields & dust ---- */
-    this.starsFar = makeStars(this.q.stars[0], 0.8, 0.7, [-70, 50]);
-    this.starsNear = makeStars(this.q.stars[1], 1.4, 0.9, [-40, 30]);
+    // Playfield edge rails — faint emissive lines marking the flyable lane
+    // so the ship's corridor is always obvious.
+    const railGeo = new THREE.BoxGeometry(0.26, 96, 0.26);
+    const railMat = new THREE.MeshStandardMaterial({
+      color: 0x0a1420,
+      emissive: 0x1d5c80,
+      emissiveIntensity: 1.1,
+      metalness: 0.3,
+      roughness: 0.6,
+      transparent: true,
+      opacity: 0.85,
+    });
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(railGeo, railMat);
+      rail.position.set(side * 27.6, 34, 0);
+      this.scene.add(rail);
+    }
+
+    /* ---- starfields & dust (streaming down-screen for forward motion) ---- */
+    this.starsFar = makeStars(this.q.stars[0], 0.8, 0.7, [-55, -30]);
+    this.starsNear = makeStars(this.q.stars[1], 1.4, 0.9, [-26, -8]);
     this.scene.add(this.starsFar, this.starsNear);
 
-    this.dust = makeStars(this.q.dust, 0.55, 0.35, [-3, 9]);
+    this.dust = makeStars(this.q.dust, 0.55, 0.35, [1, 8]);
     this.dust.material.color.set(0x9fd9ff);
     this.scene.add(this.dust);
 
@@ -449,6 +521,9 @@ export class World {
     this._onResize = () => this.resize();
     window.addEventListener('resize', this._onResize);
     this.resize();
+
+    // Debug handle for console inspection (harmless in production).
+    window.__astroWorld = this;
   }
 
   resize() {
@@ -462,6 +537,12 @@ export class World {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.fxaaPass.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+
+    // Camera height: high enough that BOTH the field width (±27 + margin)
+    // and the vertical span (spawn line to player line) fit the viewport,
+    // whatever the aspect ratio — portrait phones just fly a little higher.
+    const t = Math.tan((this.baseFov * Math.PI) / 360);
+    this.camZ = Math.max(45 / t, 33 / (t * this.camera.aspect));
   }
 
   /* ---- camera feel ------------------------------------------------------ */
@@ -502,8 +583,8 @@ export class World {
     this.rings.update(dt);
     this.lights.update(dt);
 
-    // camera rig: lagged follow + trauma shake + fov spring
-    this._camX += (this.followX * 0.42 - this._camX) * (1 - Math.exp(-6 * dt));
+    // camera rig: top-down with gentle lateral parallax + trauma shake
+    this._camX += (this.followX * 0.16 - this._camX) * (1 - Math.exp(-6 * dt));
     this.trauma = Math.max(0, this.trauma - dt * 1.6);
     this.fovKick = Math.max(0, this.fovKick - this.fovKick * 5 * dt);
     this._shakeT += dt * 34;
@@ -513,9 +594,10 @@ export class World {
     const sy = Math.cos(this._shakeT * 2.7) * sh * 0.7;
     const sz = Math.sin(this._shakeT * 2.2) * sh * 0.5;
 
-    this.camera.position.set(this._camX + sx, -16.5 + sy, 13.5 + sz);
-    this.camera.lookAt(this._camX * 1.25, 30, 1.5);
-    this.camera.rotation.z += sh * Math.sin(this._shakeT * 3.1) * 0.02 + this._camXTilt();
+    this.camera.position.set(this._camX + sx, 30 + sy, this.camZ + sz);
+    // look-ahead offset (+8y) = a whisper of perspective, not a tilted view
+    this.camera.lookAt(this._camX + sx * 0.4, 38 + sy, 0);
+    this.camera.rotation.z += sh * Math.sin(this._shakeT * 3.1) * 0.015;
 
     const fov = this.baseFov + this.fovKick;
     if (Math.abs(fov - this.camera.fov) > 0.01) {
@@ -525,13 +607,9 @@ export class World {
 
     // backdrop drifts almost imperceptibly — the world is alive
     this._backdrop.position.x = Math.sin(elapsed * 0.02) * 6;
+    this._backdrop.position.y = 34 + Math.cos(elapsed * 0.017) * 4;
 
     this.composer.render();
-  }
-
-  _camXTilt() {
-    // subtle roll following lateral camera movement
-    return -this._camX * 0.0035;
   }
 
   /* ---- teardown ---------------------------------------------------------- */

@@ -13,9 +13,15 @@
  *   ...
  *   input.dispose();       // removes every listener + touch DOM
  *
+ * Touch layout is user-configurable: every control (stick, action buttons,
+ * pause) sits at a percentage position of the container. Games call
+ * `input.enterLayoutEdit(onDone)` (wired to a pause-menu button) to let the
+ * player drag controls anywhere; positions persist globally in settings
+ * under 'touchLayout' and apply to every game.
+ *
  * Design notes:
  * - Pointer Events only (no touchstart/mousedown pairs), with
- *   `touch-action: none` on the touch layer — this is what prevents the
+ *   `touch-action: none` on the controls — this is what prevents the
  *   classic "touch fires mouse events too" double-input bug.
  * - Edge-triggered actions (pause) accumulate between polls and clear on
  *   read, so a fast tap is never missed by the game loop.
@@ -36,6 +42,24 @@ const DEFAULT_MAP = {
 };
 
 const GAMEPAD_DEADZONE = 0.18;
+const STICK_RADIUS = 52; // px of full deflection
+
+// Default control anchors as % of the container (center points).
+const DEFAULT_LAYOUT = {
+  stick: { x: 17, y: 76 },
+  fire: { x: 88, y: 78 },
+  alt: { x: 86, y: 58 },
+  pause: { x: 93, y: 6 },
+};
+
+function loadLayout() {
+  const saved = settings.get('touchLayout') || {};
+  const out = {};
+  for (const k of Object.keys(DEFAULT_LAYOUT)) {
+    out[k] = { ...DEFAULT_LAYOUT[k], ...(saved[k] || {}) };
+  }
+  return out;
+}
 
 export class GameInput {
   constructor(opts = {}) {
@@ -53,8 +77,13 @@ export class GameInput {
 
     // Touch state
     this._touchLayer = null;
+    this._container = null;
     this._stick = { active: false, x: 0, y: 0 };
     this._touchHeld = new Set();
+    this._layout = loadLayout();
+    this._controls = []; // [{key, el}] for the layout editor
+    this._editing = false;
+    this._editCleanup = null;
 
     // Gamepad state
     this._padIndex = null;
@@ -92,10 +121,16 @@ export class GameInput {
   /* Touch controls                                                         */
   /* ---------------------------------------------------------------------- */
 
+  _place(elm, key) {
+    const p = this._layout[key] || DEFAULT_LAYOUT.fire;
+    elm.style.left = `${p.x}%`;
+    elm.style.top = `${p.y}%`;
+  }
+
   /**
    * Build the touch layer inside `container`:
-   * - left half: floating virtual stick (appears where the thumb lands)
-   * - right side: held action buttons + a small pause button (top-right)
+   * - a fixed virtual stick at its saved position
+   * - held action buttons + a pause button, each at saved positions
    * The layer only renders on coarse-pointer devices; it is inert otherwise.
    */
   attachTouch(container, { stick = true, buttons = [] } = {}) {
@@ -104,104 +139,183 @@ export class GameInput {
     const layer = el('div', 'touch-layer');
     container.appendChild(layer);
     this._touchLayer = layer;
+    this._container = container;
+    this._controls = [];
 
-    // --- virtual stick (left half, floating origin) ----------------------
+    // --- virtual stick (fixed base at saved anchor) ----------------------
     if (stick) {
-      const zone = el('div', 'touch-stick-zone');
       const base = el('div', 'touch-stick-base');
       const nub = el('div', 'touch-stick-nub');
       base.appendChild(nub);
-      base.style.display = 'none';
-      zone.appendChild(base);
-      layer.appendChild(zone);
+      layer.appendChild(base);
+      this._place(base, 'stick');
+      this._controls.push({ key: 'stick', el: base });
 
       let pointerId = null;
-      let origin = { x: 0, y: 0 };
-      const RADIUS = 52; // px of full deflection
 
       const setStick = (dx, dy) => {
         const len = Math.hypot(dx, dy);
-        const k = len > RADIUS ? RADIUS / len : 1;
-        const nx = (dx * k) / RADIUS;
-        const ny = (dy * k) / RADIUS;
+        const k = len > STICK_RADIUS ? STICK_RADIUS / len : 1;
+        const nx = (dx * k) / STICK_RADIUS;
+        const ny = (dy * k) / STICK_RADIUS;
         this._stick.x = nx;
         this._stick.y = ny;
-        nub.style.transform = `translate(${nx * RADIUS * 0.55}px, ${ny * RADIUS * 0.55}px)`;
+        nub.style.transform = `translate(${nx * STICK_RADIUS * 0.55}px, ${ny * STICK_RADIUS * 0.55}px)`;
+      };
+      const reset = () => {
+        pointerId = null;
+        base.classList.remove('active');
+        this._stick.active = false;
+        this._stick.x = 0;
+        this._stick.y = 0;
+        nub.style.transform = '';
       };
 
       this._offs.push(
-        on(zone, 'pointerdown', (e) => {
-          if (pointerId != null) return;
+        on(base, 'pointerdown', (e) => {
+          if (this._editing || pointerId != null) return;
           pointerId = e.pointerId;
-          zone.setPointerCapture(pointerId);
-          origin = { x: e.clientX, y: e.clientY };
-          const zr = zone.getBoundingClientRect();
-          base.style.display = '';
-          base.style.left = `${origin.x - zr.left}px`;
-          base.style.top = `${origin.y - zr.top}px`;
+          base.setPointerCapture(pointerId);
+          base.classList.add('active');
           this._stick.active = true;
-          setStick(0, 0);
+          const r = base.getBoundingClientRect();
+          setStick(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
         }),
-        on(zone, 'pointermove', (e) => {
-          if (e.pointerId !== pointerId) return;
-          setStick(e.clientX - origin.x, e.clientY - origin.y);
+        on(base, 'pointermove', (e) => {
+          if (this._editing || e.pointerId !== pointerId) return;
+          const r = base.getBoundingClientRect();
+          setStick(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
         }),
-        on(zone, 'pointerup', (e) => {
-          if (e.pointerId !== pointerId) return;
-          pointerId = null;
-          base.style.display = 'none';
-          this._stick.active = false;
-          this._stick.x = 0;
-          this._stick.y = 0;
+        on(base, 'pointerup', (e) => {
+          if (e.pointerId === pointerId) reset();
         }),
-        on(zone, 'pointercancel', (e) => {
-          if (e.pointerId !== pointerId) return;
-          pointerId = null;
-          base.style.display = 'none';
-          this._stick.active = false;
-          this._stick.x = 0;
-          this._stick.y = 0;
+        on(base, 'pointercancel', (e) => {
+          if (e.pointerId === pointerId) reset();
         })
       );
     }
 
-    // --- held action buttons (bottom-right stack) ------------------------
-    if (buttons.length) {
-      const stackEl = el('div', 'touch-buttons');
-      layer.appendChild(stackEl);
-      for (const btn of buttons) {
-        const b = el('div', 'touch-btn', `<span>${btn.label}</span>`);
-        stackEl.appendChild(b);
-        this._offs.push(
-          on(b, 'pointerdown', (e) => {
-            b.setPointerCapture(e.pointerId);
-            b.classList.add('held');
-            this._touchHeld.add(btn.action);
-            this._edges.add(btn.action);
-          }),
-          on(b, 'pointerup', () => {
-            b.classList.remove('held');
-            this._touchHeld.delete(btn.action);
-          }),
-          on(b, 'pointercancel', () => {
-            b.classList.remove('held');
-            this._touchHeld.delete(btn.action);
-          })
-        );
-      }
+    // --- held action buttons ---------------------------------------------
+    for (const btn of buttons) {
+      const b = el('div', 'touch-btn', `<span>${btn.label}</span>`);
+      layer.appendChild(b);
+      this._place(b, btn.action);
+      this._controls.push({ key: btn.action, el: b });
+      this._offs.push(
+        on(b, 'pointerdown', (e) => {
+          if (this._editing) return;
+          b.setPointerCapture(e.pointerId);
+          b.classList.add('held');
+          this._touchHeld.add(btn.action);
+          this._edges.add(btn.action);
+        }),
+        on(b, 'pointerup', () => {
+          b.classList.remove('held');
+          this._touchHeld.delete(btn.action);
+        }),
+        on(b, 'pointercancel', () => {
+          b.classList.remove('held');
+          this._touchHeld.delete(btn.action);
+        })
+      );
     }
 
-    // --- pause button (top-right, tap = edge) ----------------------------
+    // --- pause button (tap = edge) ---------------------------------------
     const pauseBtn = el('div', 'touch-pause', '<span>II</span>');
     layer.appendChild(pauseBtn);
+    this._place(pauseBtn, 'pause');
+    this._controls.push({ key: 'pause', el: pauseBtn });
     this._offs.push(
       on(pauseBtn, 'pointerdown', (e) => {
+        if (this._editing) return;
         e.stopPropagation();
         this._edges.add('pause');
       })
     );
 
     return layer;
+  }
+
+  /** True when the touch layer exists (coarse-pointer device). */
+  hasTouch() {
+    return !!this._touchLayer;
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Layout editor — drag controls anywhere; positions persist globally.    */
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * Enter drag-to-reposition mode. The game should be paused. `onDone` is
+   * called after the player taps DONE (positions saved) — typically to
+   * reopen the pause menu.
+   */
+  enterLayoutEdit(onDone) {
+    if (!this._touchLayer || this._editing) {
+      if (onDone) onDone();
+      return;
+    }
+    this._editing = true;
+    const layer = this._touchLayer;
+    layer.classList.add('editing');
+
+    const bar = el(
+      'div',
+      'touch-edit-bar',
+      `<span class="touch-edit-hint">DRAG CONTROLS TO REPOSITION</span>`
+    );
+    const resetBtn = el('button', 'touch-edit-btn', 'RESET');
+    const doneBtn = el('button', 'touch-edit-btn primary', 'DONE');
+    bar.appendChild(resetBtn);
+    bar.appendChild(doneBtn);
+    layer.appendChild(bar);
+
+    const dragOffs = [];
+    for (const ctl of this._controls) {
+      let dragging = null;
+      dragOffs.push(
+        on(ctl.el, 'pointerdown', (e) => {
+          dragging = e.pointerId;
+          ctl.el.setPointerCapture(dragging);
+          ctl.el.classList.add('dragging');
+        }),
+        on(ctl.el, 'pointermove', (e) => {
+          if (e.pointerId !== dragging) return;
+          const r = this._container.getBoundingClientRect();
+          const x = clamp(((e.clientX - r.left) / r.width) * 100, 5, 95);
+          const y = clamp(((e.clientY - r.top) / r.height) * 100, 5, 95);
+          this._layout[ctl.key] = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+          this._place(ctl.el, ctl.key);
+        }),
+        on(ctl.el, 'pointerup', () => {
+          dragging = null;
+          ctl.el.classList.remove('dragging');
+        }),
+        on(ctl.el, 'pointercancel', () => {
+          dragging = null;
+          ctl.el.classList.remove('dragging');
+        })
+      );
+    }
+
+    const cleanup = () => {
+      dragOffs.forEach((off) => off());
+      bar.remove();
+      layer.classList.remove('editing');
+      this._editing = false;
+      this._editCleanup = null;
+    };
+    this._editCleanup = cleanup;
+
+    resetBtn.addEventListener('click', () => {
+      this._layout = JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
+      for (const ctl of this._controls) this._place(ctl.el, ctl.key);
+    });
+    doneBtn.addEventListener('click', () => {
+      settings.set('touchLayout', this._layout);
+      cleanup();
+      if (onDone) onDone();
+    });
   }
 
   /* ---------------------------------------------------------------------- */
@@ -293,12 +407,14 @@ export class GameInput {
 
   /** Remove every listener and any touch DOM. Call from game destroy(). */
   dispose() {
+    if (this._editCleanup) this._editCleanup();
     this._offs.forEach((off) => off());
     this._offs = [];
     if (this._touchLayer) {
       this._touchLayer.remove();
       this._touchLayer = null;
     }
+    this._controls = [];
     this._down.clear();
     this._edges.clear();
     this._touchHeld.clear();

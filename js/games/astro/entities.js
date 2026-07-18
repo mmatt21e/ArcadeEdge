@@ -125,9 +125,36 @@ export function createAssets() {
 
   /* ---- shared geometries ---- */
 
-  const boltGeo = G(new THREE.CylinderGeometry(0.09, 0.13, 1.9, 6));
+  // Long, bright tracer for player fire — reads instantly against the nebula
+  const boltGeo = G(new THREE.CylinderGeometry(0.11, 0.16, 3.1, 6));
   const orbGeo = G(new THREE.SphereGeometry(0.36, 8, 6));
   const glowGeo = G(new THREE.SphereGeometry(0.5, 8, 6));
+
+  /* ---- enemy health bars (readability, like a classic shmup) ---- */
+
+  const hpGeo = G(new THREE.PlaneGeometry(1, 1));
+  const hpBgMat = M(
+    new THREE.MeshBasicMaterial({ color: 0x060a10, transparent: true, opacity: 0.68, depthTest: false })
+  );
+  const hpFillMat = M(
+    new THREE.MeshBasicMaterial({ color: 0x7dff9a, transparent: true, opacity: 0.95, depthTest: false })
+  );
+
+  function attachHpBar(grp, radius) {
+    const w = Math.max(2.8, radius * 2.2);
+    const bar = new THREE.Group();
+    const bg = new THREE.Mesh(hpGeo, hpBgMat);
+    bg.scale.set(w, 0.55, 1);
+    bg.renderOrder = 40;
+    const fill = new THREE.Mesh(hpGeo, hpFillMat);
+    fill.scale.set(w - 0.16, 0.36, 1);
+    fill.position.z = 0.02;
+    fill.renderOrder = 41;
+    bar.add(bg, fill);
+    bar.position.set(0, radius + 1.25, 2.4);
+    grp.add(bar);
+    grp.userData.hpBar = { fill, w: w - 0.16 };
+  }
 
   /* ------------------------------------------------------------------------
    * PLAYER SHIPS (per hull variant; nose points +Y, toward the enemy)
@@ -216,7 +243,7 @@ export function createAssets() {
   const builders = {
     drone() {
       const grp = new THREE.Group();
-      const shell = new THREE.Mesh(G(new THREE.OctahedronGeometry(0.95)), hullMat(0x4a2230));
+      const shell = new THREE.Mesh(G(new THREE.OctahedronGeometry(0.95)), hullMat(0x8a4258));
       shell.scale.set(1, 1.25, 1);
       grp.add(shell);
       const eye = new THREE.Mesh(orbGeo, emissiveMat(ENEMIES.drone.color, 2.8));
@@ -232,7 +259,7 @@ export function createAssets() {
 
     striker() {
       const grp = new THREE.Group();
-      const body = new THREE.Mesh(G(new THREE.ConeGeometry(0.5, 2.7, 6)), hullMat(0x5a3420));
+      const body = new THREE.Mesh(G(new THREE.ConeGeometry(0.5, 2.7, 6)), hullMat(0x9a5c34));
       body.rotation.x = Math.PI; // nose toward player
       grp.add(body);
       const wingGeo = G(new THREE.BoxGeometry(1.9, 0.7, 0.1));
@@ -251,7 +278,7 @@ export function createAssets() {
 
     warden() {
       const grp = new THREE.Group();
-      const bulk = new THREE.Mesh(G(new THREE.CylinderGeometry(1.7, 2.0, 1.5, 6)), hullMat(0x3a2a52));
+      const bulk = new THREE.Mesh(G(new THREE.CylinderGeometry(1.7, 2.0, 1.5, 6)), hullMat(0x6a4e96));
       bulk.rotation.x = Math.PI / 2;
       grp.add(bulk);
       // frontal armor plate with glowing edge — reads as "shielded"
@@ -270,7 +297,7 @@ export function createAssets() {
 
     lancer() {
       const grp = new THREE.Group();
-      const needle = new THREE.Mesh(G(new THREE.ConeGeometry(0.36, 3.6, 5)), hullMat(0x1f3d33));
+      const needle = new THREE.Mesh(G(new THREE.ConeGeometry(0.36, 3.6, 5)), hullMat(0x3d7a62));
       needle.rotation.x = Math.PI;
       grp.add(needle);
       const vaneGeo = G(new THREE.BoxGeometry(1.1, 0.5, 0.08));
@@ -292,7 +319,7 @@ export function createAssets() {
 
     seeder() {
       const grp = new THREE.Group();
-      const body = new THREE.Mesh(G(new THREE.SphereGeometry(1.4, 12, 9)), hullMat(0x4d4224));
+      const body = new THREE.Mesh(G(new THREE.SphereGeometry(1.4, 12, 9)), hullMat(0x93803f));
       body.scale.set(1.15, 1, 0.9);
       grp.add(body);
       const belt = new THREE.Mesh(G(new THREE.TorusGeometry(1.45, 0.16, 6, 20)), darkMat);
@@ -323,7 +350,14 @@ export function createAssets() {
   };
 
   function buildEnemy(type) {
-    return builders[type]();
+    const grp = builders[type]();
+    // Every hostile except the tiny mines carries a health bar — the same
+    // at-a-glance readability classic vertical shooters use.
+    if (type !== 'mine') attachHpBar(grp, ENEMIES[type].radius);
+    // Visuals run slightly larger than the hit sphere: easier to read from
+    // the top-down camera, and the forgiving hitbox feels fair.
+    grp.scale.setScalar(1.32);
+    return grp;
   }
 
   /* ------------------------------------------------------------------------
@@ -378,14 +412,20 @@ export function createAssets() {
    * Bolts / pickups
    * ---------------------------------------------------------------------- */
 
-  function buildPlayerBolt(accentHex) {
-    return new THREE.Mesh(boltGeo, additiveMat(accentHex, 0.95));
+  function buildPlayerBolt() {
+    // near-white hot tracer; bloom supplies the halo
+    return new THREE.Mesh(boltGeo, additiveMat(0xe8f8ff, 1));
   }
 
   function buildEnemyBolt(colorHex) {
-    const m = new THREE.Mesh(orbGeo, additiveMat(colorHex, 0.95));
-    m.scale.setScalar(1.15);
-    return m;
+    // fat, unmistakable orbs — dodging starts with seeing
+    const grp = new THREE.Group();
+    const core = new THREE.Mesh(orbGeo, additiveMat(0xfff2e0, 1));
+    core.scale.setScalar(0.85);
+    const halo = new THREE.Mesh(orbGeo, additiveMat(colorHex, 0.8));
+    halo.scale.setScalar(1.8);
+    grp.add(halo, core);
+    return grp;
   }
 
   const pickupBuilders = {

@@ -919,6 +919,9 @@ button {
 
 /* ---- touch controls (built by input.js on coarse-pointer devices) ---- */
 
+/* Controls are anchored by center-point percentages (left/top set inline
+   from the saved layout) and can be dragged anywhere in edit mode. */
+
 .touch-layer {
   position: absolute;
   inset: 0;
@@ -926,55 +929,46 @@ button {
   pointer-events: none;
 }
 
-.touch-stick-zone {
-  position: absolute;
-  left: 0;
-  top: 20%;
-  bottom: 0;
-  width: 52%;
-  pointer-events: auto;
-  touch-action: none; /* prevents scroll + synthetic mouse events */
-}
-
 .touch-stick-base {
   position: absolute;
-  width: 108px;
-  height: 108px;
-  margin: -54px 0 0 -54px;
+  transform: translate(-50%, -50%);
+  width: 118px;
+  height: 118px;
   border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none; /* prevents scroll + synthetic mouse events */
   border: 1.5px solid rgba(140, 190, 255, 0.28);
   background: radial-gradient(circle, rgba(30, 50, 90, 0.25), rgba(30, 50, 90, 0.08));
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
+  opacity: 0.65;
+  transition: opacity 0.15s ease;
+}
+
+.touch-stick-base.active {
+  opacity: 1;
 }
 
 .touch-stick-nub {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 44px;
-  height: 44px;
-  margin: -22px 0 0 -22px;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
   border-radius: 50%;
+  pointer-events: none;
   background: radial-gradient(circle at 35% 30%, rgba(160, 220, 255, 0.85), rgba(70, 130, 200, 0.5));
   box-shadow: 0 0 18px rgba(99, 230, 255, 0.4);
 }
 
-.touch-buttons {
-  position: absolute;
-  right: calc(18px + var(--safe-right));
-  bottom: calc(26px + var(--safe-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  pointer-events: none;
-}
-
 .touch-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
   pointer-events: auto;
   touch-action: none;
-  width: 76px;
-  height: 76px;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -985,23 +979,21 @@ button {
   letter-spacing: 0.16em;
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
-  transition: transform 0.08s ease, background 0.08s ease;
+  transition: background 0.08s ease;
 }
 
 .touch-btn.held {
-  transform: scale(0.92);
   background: radial-gradient(circle, rgba(63, 150, 220, 0.5), rgba(40, 80, 140, 0.25));
   box-shadow: 0 0 24px rgba(99, 230, 255, 0.35);
 }
 
 .touch-pause {
   position: absolute;
-  top: calc(14px + var(--safe-top));
-  right: calc(14px + var(--safe-right));
+  transform: translate(-50%, -50%);
   pointer-events: auto;
   touch-action: none;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -1010,6 +1002,62 @@ button {
   color: rgba(200, 230, 255, 0.9);
   font-size: 12px;
   letter-spacing: 0.08em;
+}
+
+/* ---- control layout editor ---- */
+
+.touch-layer.editing .touch-stick-base,
+.touch-layer.editing .touch-btn,
+.touch-layer.editing .touch-pause {
+  opacity: 1;
+  border-style: dashed;
+  border-color: rgba(99, 230, 255, 0.75);
+  box-shadow: 0 0 22px rgba(99, 230, 255, 0.3);
+  cursor: grab;
+}
+
+.touch-layer.editing .dragging {
+  border-color: #8fe4ff;
+  box-shadow: 0 0 30px rgba(99, 230, 255, 0.6);
+}
+
+.touch-edit-bar {
+  position: absolute;
+  top: calc(14px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  pointer-events: auto;
+  background: rgba(13, 18, 32, 0.92);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.touch-edit-hint {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+
+.touch-edit-btn {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink-dim);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+
+.touch-edit-btn.primary {
+  border-color: rgba(99, 230, 255, 0.5);
+  color: #8fe4ff;
+  background: rgba(30, 60, 84, 0.4);
 }
 
 /* ---- misc ---- */
