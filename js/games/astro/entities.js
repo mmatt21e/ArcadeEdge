@@ -233,6 +233,9 @@ export function createAssets() {
     }
 
     grp.userData.refs = { engineGlows, engineMat: engine };
+    // Visual presence: the ship reads larger than its hit sphere
+    // (PLAYER.radius is unchanged, so the hitbox stays forgiving).
+    grp.scale.multiplyScalar(1.45);
     return grp;
   }
 
@@ -418,12 +421,18 @@ export function createAssets() {
   }
 
   function buildEnemyBolt(colorHex) {
-    // fat, unmistakable orbs — dodging starts with seeing
+    // Unmistakable projectiles: a SOLID saturated core that occludes the
+    // starfield (stars are soft white glows — an opaque hot-colored ball
+    // with a hard edge cannot be confused with one), wrapped in a colored
+    // halo for motion visibility.
     const grp = new THREE.Group();
-    const core = new THREE.Mesh(orbGeo, additiveMat(0xfff2e0, 1));
-    core.scale.setScalar(0.85);
-    const halo = new THREE.Mesh(orbGeo, additiveMat(colorHex, 0.8));
-    halo.scale.setScalar(1.8);
+    const core = new THREE.Mesh(
+      orbGeo,
+      M(new THREE.MeshBasicMaterial({ color: colorHex }))
+    );
+    core.scale.setScalar(1.25);
+    const halo = new THREE.Mesh(orbGeo, additiveMat(colorHex, 0.55));
+    halo.scale.setScalar(2.4);
     grp.add(halo, core);
     return grp;
   }

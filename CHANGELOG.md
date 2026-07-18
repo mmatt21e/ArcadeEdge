@@ -4,6 +4,20 @@ All notable changes to Arcade Edge are documented here.
 Versioning follows [semantic versioning](https://semver.org/); the service
 worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
 
+## [0.3.1] - 2026-07-18
+
+### Changed
+- Player ship rendered 45% larger (hitbox unchanged — plays the same,
+  reads far better).
+- Enemy projectiles are now solid saturated orbs that occlude the
+  backdrop, with colored halos — impossible to confuse with background
+  stars, which were also dimmed to keep the sky ambient.
+- Twin cannon muzzle points widened to match the larger ship.
+
+### Removed
+- The decorative Gate ring station at the top of the field (visual noise
+  with no gameplay purpose).
+
 ## [0.3.0] - 2026-07-18
 
 ### Added

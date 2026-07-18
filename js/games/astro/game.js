@@ -860,8 +860,8 @@ export default function createGame(ctx) {
         }
       } else {
         r.muzzleAlt = 1 - r.muzzleAlt;
-        const side = r.muzzleAlt ? -0.62 : 0.62;
-        fireBolt('player', r.x + side, r.y + 1.4, 0, bs, 0);
+        const side = r.muzzleAlt ? -1.0 : 1.0; // matches the larger ship's cannons
+        fireBolt('player', r.x + side, r.y + 2.0, 0, bs, 0);
       }
       gameAudio.shoot();
       if (world.lights.items.length && Math.random() < 0.3) {

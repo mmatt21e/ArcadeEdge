@@ -443,28 +443,6 @@ export class World {
     this.scene.add(backdrop);
     this._backdrop = backdrop;
 
-    // The Meridian Gate — a distant ring station near the top of the field,
-    // emissive trim catching the bloom. Slow rotation sells the scale.
-    this.gate = new THREE.Group();
-    const gateBody = new THREE.Mesh(
-      new THREE.TorusGeometry(22, 1.9, 10, 64),
-      new THREE.MeshStandardMaterial({ color: 0x141b2a, metalness: 0.85, roughness: 0.45 })
-    );
-    const gateTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(22, 0.32, 8, 64),
-      new THREE.MeshStandardMaterial({
-        color: 0x0a1420,
-        emissive: 0x2fb8dd,
-        emissiveIntensity: 1.5,
-        metalness: 0.4,
-        roughness: 0.4,
-      })
-    );
-    gateTrim.position.z = 1.4;
-    this.gate.add(gateBody, gateTrim);
-    this.gate.position.set(0, 97, -52);
-    this.scene.add(this.gate);
-
     // Playfield edge rails — faint emissive lines marking the flyable lane
     // so the ship's corridor is always obvious.
     const railGeo = new THREE.BoxGeometry(0.26, 96, 0.26);
@@ -483,12 +461,14 @@ export class World {
       this.scene.add(rail);
     }
 
-    /* ---- starfields & dust (streaming down-screen for forward motion) ---- */
-    this.starsFar = makeStars(this.q.stars[0], 0.8, 0.7, [-55, -30]);
-    this.starsNear = makeStars(this.q.stars[1], 1.4, 0.9, [-26, -8]);
+    /* ---- starfields & dust (streaming down-screen for forward motion) ----
+     * Deliberately dim: stars are ambience, projectiles are information —
+     * nothing in the background may compete with a bullet. */
+    this.starsFar = makeStars(this.q.stars[0], 0.7, 0.4, [-55, -30]);
+    this.starsNear = makeStars(this.q.stars[1], 1.05, 0.5, [-26, -8]);
     this.scene.add(this.starsFar, this.starsNear);
 
-    this.dust = makeStars(this.q.dust, 0.55, 0.35, [1, 8]);
+    this.dust = makeStars(this.q.dust, 0.5, 0.22, [1, 8]);
     this.dust.material.color.set(0x9fd9ff);
     this.scene.add(this.dust);
 
@@ -576,8 +556,6 @@ export class World {
     scroll(this.starsFar, 6 * this.scrollMul);
     scroll(this.starsNear, 14 * this.scrollMul);
     scroll(this.dust, 46 * this.scrollMul);
-
-    this.gate.rotation.z += dt * 0.03;
 
     this.sparks.update(dt);
     this.rings.update(dt);
