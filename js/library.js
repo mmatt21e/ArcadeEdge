@@ -199,6 +199,37 @@ function openSettings(ctx, syncHeaderMute) {
     el('p', 'settings-note', 'Auto picks a tier for this device. Applies the next time a game starts.')
   );
 
+  // --- app updates -------------------------------------------------------
+  const updRow = el('div', 'settings-row');
+  updRow.appendChild(el('span', 'settings-label', 'App updates'));
+  const updBtn = el('button', 'lib-btn settings-update', 'Check now');
+  updRow.appendChild(updBtn);
+  body.appendChild(updRow);
+  body.appendChild(
+    el('p', 'settings-note', 'Fetches the latest version of the arcade and every game, then restarts.')
+  );
+  updBtn.addEventListener('click', async () => {
+    audio.click();
+    updBtn.disabled = true;
+    updBtn.textContent = 'Checking…';
+    const result = await ctx.onCheckUpdates();
+    if (result === 'updated') {
+      updBtn.textContent = 'Updating…';
+      toast('Update found — restarting with the new version.');
+      // controllerchange reloads the app momentarily; nothing more to do.
+      return;
+    }
+    updBtn.disabled = false;
+    updBtn.textContent = 'Check now';
+    toast(
+      result === 'current'
+        ? `You're on the latest version (v${ctx.version}).`
+        : result === 'offline'
+          ? 'Could not reach the server — try again when online.'
+          : 'Updates are managed by your browser in this mode.'
+    );
+  });
+
   // --- reset progress ----------------------------------------------------
   const resetBtn = el('button', 'menu-btn danger settings-reset', '<span>Reset all progress</span>');
   resetBtn.addEventListener('click', async () => {

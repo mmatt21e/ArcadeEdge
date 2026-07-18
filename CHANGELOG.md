@@ -4,6 +4,14 @@ All notable changes to Arcade Edge are documented here.
 Versioning follows [semantic versioning](https://semver.org/); the service
 worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
 
+## [0.4.0] - 2026-07-18
+
+### Added
+- "App updates — Check now" button in the library settings sheet: forces
+  an immediate update check and, if a new version exists, installs it and
+  restarts the arcade (one action updates the shell and every game).
+  Reports "up to date", offline, or browser-managed states via toasts.
+
 ## [0.3.3] - 2026-07-18
 
 ### Changed

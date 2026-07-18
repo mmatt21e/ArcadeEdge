@@ -392,6 +392,15 @@ button {
   border-color: rgba(99, 230, 255, 0.35);
 }
 
+.lib-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-update {
+  flex: none;
+}
+
 /* ---- card grid ---- */
 
 .lib-grid {

@@ -21,7 +21,7 @@ import { Router } from './router.js';
 import { gameStore, settings } from './storage.js';
 import { dailyLabel, dailySeed, el } from './util.js';
 
-export const APP_VERSION = '0.3.3';
+export const APP_VERSION = '0.4.0';
 
 /* --------------------------------------------------------------------------
  * Vendored-script loader (UMD globals like THREE). Each file is injected as
@@ -94,6 +94,7 @@ router
       libraryTeardown = renderLibrary(elRoot, {
         version: APP_VERSION,
         onPlay: (id) => router.go('game', id),
+        onCheckUpdates: checkForUpdates,
       });
       audio.startAmbient();
     },
@@ -181,6 +182,41 @@ async function disposeGame() {
  * Service worker + update flow
  * ------------------------------------------------------------------------ */
 
+let swReg = null; // live registration, set once registered
+
+/**
+ * Manual update check (Settings → "Check now"). Forces the browser to
+ * refetch sw.js; if a new version is waiting or installs, it is activated
+ * immediately — the controllerchange handler below then reloads the app,
+ * which updates the shell AND every game (one cache covers the whole
+ * arcade). Resolves: 'updated' | 'current' | 'offline' | 'unavailable'.
+ */
+export async function checkForUpdates() {
+  if (!('serviceWorker' in navigator) || !swReg) return 'unavailable';
+  try {
+    await swReg.update();
+  } catch {
+    return 'offline'; // update() rejects when the server is unreachable
+  }
+
+  const fresh = swReg.installing || swReg.waiting;
+  if (!fresh) return 'current';
+
+  // If a new worker is mid-install, wait for it to finish.
+  const worker = await new Promise((resolve) => {
+    if (swReg.waiting) return resolve(swReg.waiting);
+    const w = swReg.installing;
+    w.addEventListener('statechange', () => {
+      if (w.state === 'installed') resolve(w);
+      else if (w.state === 'redundant') resolve(null);
+    });
+  });
+  if (!worker) return 'current';
+
+  worker.postMessage({ type: 'SKIP_WAITING' }); // → controllerchange → reload
+  return 'updated';
+}
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   // SW requires a secure context; localhost counts (for local testing).
@@ -193,6 +229,7 @@ function registerServiceWorker() {
   navigator.serviceWorker
     .register('./sw.js', { scope: './' })
     .then((reg) => {
+      swReg = reg;
       // A new worker is waiting (updated deploy while an old tab was open).
       if (reg.waiting && navigator.serviceWorker.controller) {
         offerUpdate(reg.waiting);
