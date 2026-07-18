@@ -21,7 +21,7 @@
 
 'use strict';
 
-const CACHE_VERSION = 'arcade-edge-v0.3.2';
+const CACHE_VERSION = 'arcade-edge-v0.3.3';
 
 const PRECACHE = [
   // -- shell -----------------------------------------------------------------

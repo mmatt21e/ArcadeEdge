@@ -18,8 +18,8 @@
 
 const QUALITY_PRESETS = {
   low: { prCap: 1.0, bloom: false, sparks: 350, lights: 0, dust: 80, stars: [500, 300] },
-  medium: { prCap: 1.5, bloom: { strength: 0.75, radius: 0.5, threshold: 0.7 }, sparks: 800, lights: 3, dust: 140, stars: [800, 500] },
-  high: { prCap: 2.0, bloom: { strength: 0.95, radius: 0.6, threshold: 0.62 }, sparks: 1400, lights: 5, dust: 200, stars: [1100, 700] },
+  medium: { prCap: 1.5, bloom: { strength: 0.7, radius: 0.5, threshold: 0.78 }, sparks: 800, lights: 3, dust: 140, stars: [800, 500] },
+  high: { prCap: 2.0, bloom: { strength: 0.85, radius: 0.6, threshold: 0.72 }, sparks: 1400, lights: 5, dust: 200, stars: [1100, 700] },
 };
 
 const BG = 0x05070d;
@@ -271,63 +271,116 @@ class LightPool {
  * ======================================================================== */
 
 function makeNebulaTexture() {
-  // Photographic-style deep-sky field: layered warm dust (rust/amber) and
-  // cool ionized regions (blue/violet) over black, with dark dust lanes and
-  // a dense baked starfield. Rendered once at 1024² and reused.
-  const S = 1024;
+  // Photoreal deep-sky field, rendered per-pixel with domain-warped
+  // fractal noise — the same technique behind believable astrophotography:
+  //   density  = fBm(p + warp(p))  → filamented cloud structure
+  //   dust     = ridged fBm        → dark absorption lanes
+  //   palette  = warm rust banks below blending to cool ionized blue above
+  // One-time cost (~0.5 s at 768²) during the loading veil; deterministic.
+  const S = 768;
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d');
 
-  g.fillStyle = '#030408';
-  g.fillRect(0, 0, S, S);
-
-  const blob = (x, y, r, color, alpha, comp = 'lighter') => {
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, color);
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.globalCompositeOperation = comp;
-    g.globalAlpha = alpha;
-    g.fillStyle = grad;
-    g.fillRect(0, 0, S, S);
+  // hash-based value noise (no tables, fully deterministic)
+  const hash = (ix, iy) => {
+    let h = (ix * 374761393 + iy * 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const smooth = (t) => t * t * (3 - 2 * t);
+  const noise = (x, y) => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const a = hash(ix, iy);
+    const b = hash(ix + 1, iy);
+    const cc = hash(ix, iy + 1);
+    const dd = hash(ix + 1, iy + 1);
+    const ux = smooth(fx);
+    const uy = smooth(fy);
+    return a + (b - a) * ux + (cc - a) * uy + (a - b - cc + dd) * ux * uy;
+  };
+  const fbm = (x, y, oct) => {
+    let v = 0;
+    let amp = 0.5;
+    let f = 1;
+    for (let o = 0; o < oct; o++) {
+      v += amp * noise(x * f, y * f);
+      f *= 2.03;
+      amp *= 0.5;
+    }
+    return v;
   };
 
-  // cool ionized regions (upper field)
-  blob(300, 240, 460, 'rgba(46, 96, 170, 1)', 0.62);
-  blob(660, 150, 380, 'rgba(90, 70, 180, 1)', 0.52);
-  blob(150, 90, 260, 'rgba(60, 140, 190, 1)', 0.38);
-  blob(840, 360, 280, 'rgba(50, 80, 160, 1)', 0.38);
+  const img = g.createImageData(S, S);
+  const d = img.data;
+  for (let py = 0; py < S; py++) {
+    const v = py / S;
+    for (let px = 0; px < S; px++) {
+      const x = (px / S) * 4;
+      const y = v * 4;
 
-  // warm dust banks (lower field — the "mountains" of the vista)
-  blob(520, 800, 480, 'rgba(140, 74, 48, 1)', 0.78);
-  blob(220, 880, 360, 'rgba(120, 58, 44, 1)', 0.66);
-  blob(820, 740, 340, 'rgba(150, 92, 50, 1)', 0.56);
-  blob(640, 560, 260, 'rgba(170, 110, 70, 1)', 0.36);
+      // domain warp → filaments and billows instead of round blobs
+      const qx = fbm(x + 1.7, y + 9.2, 4);
+      const qy = fbm(x + 8.3, y + 2.8, 4);
+      const n = fbm(x + 2.6 * qx, y + 2.6 * qy, 5);
+      const mix = fbm(x * 0.5 + 5.2, y * 0.5 + 1.3, 3);
+      const lane = fbm(x * 1.8 + qy * 3.1, y * 1.8 + qx * 3.1, 4);
 
-  // bright emission cores
-  blob(430, 420, 130, 'rgba(200, 190, 230, 1)', 0.26);
-  blob(700, 500, 90, 'rgba(230, 210, 190, 1)', 0.2);
+      // density curve with dark absorption lanes carved out
+      let dens = Math.max(0, n - 0.26) * 2.1;
+      dens = Math.min(1, Math.pow(dens, 1.7) * 1.55);
+      const dust = Math.pow(Math.max(0, lane - 0.47) * 2.1, 1.6);
+      dens *= 1 - Math.min(0.86, dust);
 
-  // dark dust lanes carved back over the glow
-  const seededRand = (() => { let s = 1234567; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
-  for (let i = 0; i < 26; i++) {
-    blob(seededRand() * S, 380 + seededRand() * 620, 60 + seededRand() * 170,
-      'rgba(4, 5, 10, 1)', 0.12 + seededRand() * 0.16, 'source-over');
+      // warm (rust dust banks, lower field) ↔ cool (ionized blue, upper)
+      const warm = Math.min(1, Math.max(0, v * 1.5 - 0.34 + (mix - 0.5) * 1.1));
+      const r = (22 + 80 * dens) * (1 - warm) + (82 + 150 * dens) * warm;
+      const gr = (48 + 92 * dens) * (1 - warm) + (40 + 96 * dens) * warm;
+      const b = (102 + 132 * dens) * (1 - warm) + (26 + 58 * dens) * warm;
+
+      let R = 5 + r * dens * 0.9;
+      let G = 7 + gr * dens * 0.9;
+      let B = 13 + b * dens * 0.9;
+
+      // hot emission cores where density peaks — subtle, never blown out
+      if (n > 0.76) {
+        const e = (n - 0.76) * 2.6;
+        R += e * 120;
+        G += e * 112;
+        B += e * 100;
+      }
+
+      const i = (py * S + px) * 4;
+      d[i] = R;
+      d[i + 1] = G;
+      d[i + 2] = B;
+      d[i + 3] = 255;
+    }
   }
+  g.putImageData(img, 0, 0);
 
-  // faint baked starfield — kept small and dim; the MOVING star layers
-  // (Points with soft sprites) carry the star show. Hard bright texels
-  // would magnify into squares at this plane scale.
+  // star pass: soft gaussian dots, a few with visible airy glow
+  const seededRand = (() => {
+    let s = 1234567;
+    return () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  })();
   g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 2600; i++) {
+  for (let i = 0; i < 1700; i++) {
     const x = seededRand() * S;
     const y = seededRand() * S;
     const mag = seededRand();
-    g.globalAlpha = 0.08 + mag * 0.3;
-    g.fillStyle = mag > 0.5 ? '#dce8ff' : '#9fb4d8';
-    g.fillRect(x, y, 1, 1);
+    const r = mag > 0.96 ? 2.6 : mag > 0.8 ? 1.4 : 0.8;
+    const grad = g.createRadialGradient(x, y, 0, x, y, r * 2.2);
+    const a = 0.1 + mag * 0.5;
+    grad.addColorStop(0, `rgba(255,250,240,${a})`);
+    grad.addColorStop(0.4, `rgba(200,215,255,${a * 0.45})`);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(x - r * 2.2, y - r * 2.2, r * 4.4, r * 4.4);
   }
-  g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
 
   const tex = new THREE.CanvasTexture(c);
@@ -421,11 +474,13 @@ export class World {
     this._shakeT = 0;
 
     /* ---- lights ---- */
-    this.scene.add(new THREE.AmbientLight(0x38425e, 1.1));
-    const key = new THREE.DirectionalLight(0xa8c4ff, 1.0);
+    // Image-based lighting (below) supplies the ambient fill, so the direct
+    // lights can stay directional and cinematic.
+    this.scene.add(new THREE.AmbientLight(0x38425e, 0.5));
+    const key = new THREE.DirectionalLight(0xa8c4ff, 1.2);
     key.position.set(-24, -14, 38);
     this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0x7a5cff, 0.45);
+    const rim = new THREE.DirectionalLight(0x7a5cff, 0.4);
     rim.position.set(30, 60, 18);
     this.scene.add(rim);
 
@@ -433,6 +488,14 @@ export class World {
     // Full-frame nebula floor far beneath the play plane — the photographic
     // deep-space backdrop the whole scene sits on.
     this._nebTex = makeNebulaTexture();
+
+    // Image-based lighting: prefilter the nebula into an environment map so
+    // every PBR hull picks up believable space reflections — the difference
+    // between "gray primitives" and metal catching the sky.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this._envRT = pmrem.fromEquirectangular(this._nebTex);
+    pmrem.dispose();
+    this.scene.environment = this._envRT.texture;
     // Sized so the viewport sees roughly half the texture — enough that the
     // warm and cool regions both read, and baked stars stay pixel-sized.
     const backdrop = new THREE.Mesh(
@@ -612,6 +675,7 @@ export class World {
     });
     this.scene.clear();
     this._nebTex.dispose();
+    if (this._envRT) this._envRT.dispose();
 
     // composer render targets + passes
     if (this.bloomPass && this.bloomPass.dispose) this.bloomPass.dispose();

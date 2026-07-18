@@ -4,6 +4,23 @@ All notable changes to Arcade Edge are documented here.
 Versioning follows [semantic versioning](https://semver.org/); the service
 worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
 
+## [0.3.3] - 2026-07-18
+
+### Changed
+- Backdrop rebuilt as a per-pixel domain-warped fractal nebula (filaments,
+  billows, dark absorption lanes, hot emission cores, gaussian stars) —
+  photographic structure instead of layered gradient blobs.
+- Image-based lighting: the nebula is prefiltered into an environment map
+  so every hull picks up real space reflections.
+- Hull surfaces upgraded to a matched PBR map set generated from one panel
+  layout: painted-alloy color with grime streaks and scuffs, embossed seam
+  and rivet relief (bump), and per-panel weathered roughness.
+- Player fire renders as photographic tracers (hot white core in a soft
+  glow envelope); enemy fire as plasma orbs with a real luminance falloff
+  around a solid occluding core.
+- Bloom thresholds raised so the brighter backdrop never blooms — only
+  emissives and projectiles glow.
+
 ## [0.3.2] - 2026-07-18
 
 ### Changed

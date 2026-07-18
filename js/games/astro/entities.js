@@ -21,45 +21,127 @@ import { BOSS, ENEMIES, FIELD, PLAYER } from './data.js';
  * Procedural hull panel texture (shared by every ship)
  * ======================================================================== */
 
-function makePanelTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d');
+/**
+ * Generate a matched set of hull surface maps from ONE panel layout:
+ *   color — painted alloy with per-panel tonal variation + grime streaks
+ *   bump  — seams recessed, rivets raised (embossed surface relief)
+ *   rough — weathered panels scatter more light than fresh paint
+ * Sharing the layout keeps the three maps physically consistent, which is
+ * what sells the "machined airframe" read under the key light + IBL.
+ */
+function makeHullMaps() {
+  const S = 512;
+  const rng = (() => {
+    let s = 987654321;
+    return () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  })();
 
-  g.fillStyle = '#b8bcc4';
-  g.fillRect(0, 0, 256, 256);
+  const colorC = document.createElement('canvas');
+  const bumpC = document.createElement('canvas');
+  const roughC = document.createElement('canvas');
+  colorC.width = colorC.height = bumpC.width = bumpC.height = roughC.width = roughC.height = S;
+  const col = colorC.getContext('2d');
+  const bmp = bumpC.getContext('2d');
+  const rgh = roughC.getContext('2d');
 
-  // tonal variation — large soft patches
-  for (let i = 0; i < 40; i++) {
-    g.fillStyle = `rgba(${120 + Math.random() * 60}, ${125 + Math.random() * 60}, ${140 + Math.random() * 60}, 0.16)`;
-    g.fillRect(Math.random() * 256, Math.random() * 256, 30 + Math.random() * 90, 20 + Math.random() * 70);
+  // base coats
+  col.fillStyle = '#b4b9c2';
+  col.fillRect(0, 0, S, S);
+  bmp.fillStyle = '#808080'; // neutral height
+  bmp.fillRect(0, 0, S, S);
+  rgh.fillStyle = '#8c8c8c'; // mid roughness (multiplied into material)
+  rgh.fillRect(0, 0, S, S);
+
+  // --- irregular panel grid ---
+  const xs = [0];
+  const ys = [0];
+  let p = 0;
+  while (p < S) {
+    p += 36 + rng() * 68;
+    xs.push(Math.min(S, p));
   }
-  // panel seams
-  g.strokeStyle = 'rgba(40,46,60,0.55)';
-  g.lineWidth = 1;
-  for (let i = 0; i < 14; i++) {
-    const y = Math.random() * 256;
-    g.beginPath();
-    g.moveTo(0, y);
-    g.lineTo(256, y);
-    g.stroke();
-  }
-  for (let i = 0; i < 10; i++) {
-    const x = Math.random() * 256;
-    g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x, 256);
-    g.stroke();
-  }
-  // rivets / wear
-  g.fillStyle = 'rgba(30,34,44,0.5)';
-  for (let i = 0; i < 220; i++) {
-    g.fillRect(Math.random() * 256, Math.random() * 256, 1.6, 1.6);
+  p = 0;
+  while (p < S) {
+    p += 30 + rng() * 60;
+    ys.push(Math.min(S, p));
   }
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  for (let yi = 0; yi < ys.length - 1; yi++) {
+    for (let xi = 0; xi < xs.length - 1; xi++) {
+      const x = xs[xi];
+      const y = ys[yi];
+      const w = xs[xi + 1] - x;
+      const h = ys[yi + 1] - y;
+      // per-panel tint + roughness variation
+      const tone = (rng() - 0.5) * 26;
+      col.fillStyle = `rgba(${180 + tone | 0}, ${184 + tone | 0}, ${194 + tone | 0}, 0.35)`;
+      col.fillRect(x, y, w, h);
+      rgh.fillStyle = `rgba(140,140,140,${0.15 + rng() * 0.3})`;
+      rgh.fillRect(x, y, w, h);
+
+      // grime streak trailing from some panel edges
+      if (rng() < 0.3) {
+        const sx = x + rng() * w;
+        const grad = col.createLinearGradient(sx, y, sx, y + h * 0.9);
+        grad.addColorStop(0, 'rgba(40,44,52,0.28)');
+        grad.addColorStop(1, 'rgba(40,44,52,0)');
+        col.fillStyle = grad;
+        col.fillRect(sx - 1.5, y, 3 + rng() * 4, h * 0.9);
+        rgh.fillStyle = 'rgba(220,220,220,0.25)'; // grime is rough
+        rgh.fillRect(sx - 1.5, y, 3, h * 0.6);
+      }
+    }
+  }
+
+  // --- seams: dark in color, recessed in bump, rough at the edge ---
+  const seam = (x1, y1, x2, y2) => {
+    for (const [ctx2, style, lw] of [
+      [col, 'rgba(38,42,52,0.62)', 1.2],
+      [bmp, 'rgba(30,30,30,0.9)', 1.6],
+      [rgh, 'rgba(205,205,205,0.5)', 1.2],
+    ]) {
+      ctx2.strokeStyle = style;
+      ctx2.lineWidth = lw;
+      ctx2.beginPath();
+      ctx2.moveTo(x1, y1);
+      ctx2.lineTo(x2, y2);
+      ctx2.stroke();
+    }
+  };
+  for (const x of xs) seam(x, 0, x, S);
+  for (const y of ys) seam(0, y, S, y);
+
+  // --- rivet lines along seams (raised in bump) ---
+  for (const y of ys) {
+    if (rng() < 0.4) continue;
+    for (let x = 4; x < S; x += 9 + rng() * 5) {
+      col.fillStyle = 'rgba(60,66,78,0.55)';
+      col.fillRect(x, y + 3, 1.6, 1.6);
+      bmp.fillStyle = 'rgba(230,230,230,0.9)';
+      bmp.fillRect(x, y + 3, 1.8, 1.8);
+    }
+  }
+
+  // --- scuffs and chipped paint ---
+  for (let i = 0; i < 90; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const len = 2 + rng() * 9;
+    const ang = rng() * Math.PI;
+    col.strokeStyle = rng() < 0.5 ? 'rgba(226,230,238,0.4)' : 'rgba(52,58,70,0.4)';
+    col.lineWidth = 0.8;
+    col.beginPath();
+    col.moveTo(x, y);
+    col.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    col.stroke();
+  }
+
+  const mk = (cnv) => {
+    const t = new THREE.CanvasTexture(cnv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  };
+  return { map: mk(colorC), bump: mk(bumpC), rough: mk(roughC) };
 }
 
 /* ==========================================================================
@@ -73,24 +155,38 @@ export function createAssets() {
   const G = (g) => track(g, geos);
   const M = (m) => track(m, mats);
 
-  const panelTex = makePanelTexture();
+  const hullMaps = makeHullMaps();
+  const texs = [hullMaps.map, hullMaps.bump, hullMaps.rough]; // disposed with assets
 
   /* ---- shared materials ---- */
 
-  // Real-airframe look: moderate metalness so panels read as painted alloy
-  // under the key light instead of collapsing to black mirror.
+  // Painted-alloy PBR: color + embossed seams (bump) + weathered roughness,
+  // lit by the scene environment map (set in world.js) for real reflections.
   const hullMat = (color) =>
     M(
       new THREE.MeshStandardMaterial({
         color,
-        metalness: 0.5,
-        roughness: 0.52,
-        map: panelTex,
+        metalness: 0.72,
+        roughness: 0.85, // multiplied by the roughness map
+        map: hullMaps.map,
+        bumpMap: hullMaps.bump,
+        bumpScale: 0.02,
+        roughnessMap: hullMaps.rough,
+        envMapIntensity: 1.1,
       })
     );
 
   const darkMat = M(
-    new THREE.MeshStandardMaterial({ color: 0x2a303c, metalness: 0.65, roughness: 0.45, map: panelTex })
+    new THREE.MeshStandardMaterial({
+      color: 0x2a303c,
+      metalness: 0.78,
+      roughness: 0.75,
+      map: hullMaps.map,
+      bumpMap: hullMaps.bump,
+      bumpScale: 0.02,
+      roughnessMap: hullMaps.rough,
+      envMapIntensity: 1.0,
+    })
   );
 
   const glassMat = M(
@@ -606,25 +702,99 @@ export function createAssets() {
    * Bolts / pickups
    * ---------------------------------------------------------------------- */
 
+  /* ---- projectile sprites (photographic, not geometric) -------------- */
+
+  // Tracer: a hot white core inside a soft glow envelope, exactly how
+  // tracer rounds render in long-exposure photography.
+  const tracerTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 128;
+    const g = c.getContext('2d');
+    g.shadowColor = 'rgba(190,230,255,1)';
+    g.shadowBlur = 9;
+    g.strokeStyle = 'rgba(210,240,255,0.9)';
+    g.lineCap = 'round';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(16, 14);
+    g.lineTo(16, 114);
+    g.stroke();
+    g.shadowBlur = 4;
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.moveTo(16, 10);
+    g.lineTo(16, 118);
+    g.stroke();
+    const t = new THREE.CanvasTexture(c);
+    texs.push(t);
+    return t;
+  })();
+
+  // Plasma: white-hot center falling off through the tint color — an
+  // energy ball with a real luminance profile instead of a flat sphere.
+  const plasmaTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.25, 'rgba(255,255,255,0.9)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.35)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c);
+    texs.push(t);
+    return t;
+  })();
+
+  const tracerGeo = G(new THREE.PlaneGeometry(0.72, 3.9));
+  const plasmaGeo = G(new THREE.PlaneGeometry(2.2, 2.2));
+  const tracerMat = M(
+    new THREE.MeshBasicMaterial({
+      map: tracerTex,
+      color: 0xdff2ff,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const plasmaMats = new Map(); // per-color sprite materials (cached)
+  const plasmaCoreMats = new Map();
+
   function buildPlayerBolt() {
-    // near-white hot tracer; bloom supplies the halo
-    return new THREE.Mesh(boltGeo, additiveMat(0xe8f8ff, 1));
+    return new THREE.Mesh(tracerGeo, tracerMat);
   }
 
   function buildEnemyBolt(colorHex) {
-    // Unmistakable projectiles: a SOLID saturated core that occludes the
-    // starfield (stars are soft white glows — an opaque hot-colored ball
-    // with a hard edge cannot be confused with one), wrapped in a colored
-    // halo for motion visibility.
+    let pm = plasmaMats.get(colorHex);
+    if (!pm) {
+      pm = M(
+        new THREE.MeshBasicMaterial({
+          map: plasmaTex,
+          color: colorHex,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      plasmaMats.set(colorHex, pm);
+    }
+    let cm = plasmaCoreMats.get(colorHex);
+    if (!cm) {
+      cm = M(new THREE.MeshBasicMaterial({ color: colorHex }));
+      plasmaCoreMats.set(colorHex, cm);
+    }
     const grp = new THREE.Group();
-    const core = new THREE.Mesh(
-      orbGeo,
-      M(new THREE.MeshBasicMaterial({ color: colorHex }))
-    );
-    core.scale.setScalar(1.25);
-    const halo = new THREE.Mesh(orbGeo, additiveMat(colorHex, 0.55));
-    halo.scale.setScalar(2.4);
-    grp.add(halo, core);
+    // solid core keeps the hard occluding edge (never mistaken for a star)…
+    const core = new THREE.Mesh(orbGeo, cm);
+    core.scale.setScalar(0.9);
+    // …while the sprite supplies the white-hot plasma falloff around it
+    const sprite = new THREE.Mesh(plasmaGeo, pm);
+    sprite.position.z = 0.05;
+    grp.add(core, sprite);
     return grp;
   }
 
@@ -668,7 +838,7 @@ export function createAssets() {
   function dispose() {
     for (const g of geos) g.dispose();
     for (const m of mats) m.dispose();
-    panelTex.dispose();
+    for (const t of texs) t.dispose();
   }
 
   return { buildPlayer, buildEnemy, buildBoss, buildPlayerBolt, buildEnemyBolt, buildPickup, dispose };
