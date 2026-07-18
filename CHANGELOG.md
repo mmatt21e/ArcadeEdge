@@ -4,6 +4,24 @@ All notable changes to Arcade Edge are documented here.
 Versioning follows [semantic versioning](https://semver.org/); the service
 worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
 
+## [0.3.2] - 2026-07-18
+
+### Changed
+- Player ship rebuilt as a detailed airframe: faceted fuselage with chine
+  strakes, framed glass canopy, anti-glare nose with squadron ring, dorsal
+  spine, wings with dark leading edges and accent stripes, port/starboard
+  navigation lights, visible wing cannons aligned to the real muzzle
+  points, tail plane, engine block with nozzles, and sensor greebles.
+- Every enemy type redetailed: drones (armor petals, sensor eye, antenna
+  mast), strikers (canopy, leading edges, twin tail fins), wardens (top
+  armor plate, command dome, four-gun battery), lancers (collar ring,
+  cross stabilizers, nose light), seeders (bridge fin, under-slung mine
+  racks), mines (contact spikes).
+- Ship materials shifted from dark mirror-metal to painted alloy
+  (lower metalness) so hulls read as real ships under the key light.
+- Enemy part geometries and faction materials are now cached and shared
+  across spawns instead of allocated per enemy.
+
 ## [0.3.1] - 2026-07-18
 
 ### Changed

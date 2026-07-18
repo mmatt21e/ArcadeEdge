@@ -77,18 +77,20 @@ export function createAssets() {
 
   /* ---- shared materials ---- */
 
+  // Real-airframe look: moderate metalness so panels read as painted alloy
+  // under the key light instead of collapsing to black mirror.
   const hullMat = (color) =>
     M(
       new THREE.MeshStandardMaterial({
         color,
-        metalness: 0.82,
-        roughness: 0.38,
+        metalness: 0.5,
+        roughness: 0.52,
         map: panelTex,
       })
     );
 
   const darkMat = M(
-    new THREE.MeshStandardMaterial({ color: 0x11161f, metalness: 0.9, roughness: 0.3, map: panelTex })
+    new THREE.MeshStandardMaterial({ color: 0x2a303c, metalness: 0.65, roughness: 0.45, map: panelTex })
   );
 
   const glassMat = M(
@@ -125,10 +127,36 @@ export function createAssets() {
 
   /* ---- shared geometries ---- */
 
+  // Enemies spawn continuously — cache every part geometry by key so a
+  // hundred drones share one set of buffers instead of allocating fresh.
+  const geoCache = new Map();
+  const Gc = (key, make) => {
+    if (!geoCache.has(key)) geoCache.set(key, G(make()));
+    return geoCache.get(key);
+  };
+
   // Long, bright tracer for player fire — reads instantly against the nebula
   const boltGeo = G(new THREE.CylinderGeometry(0.11, 0.16, 3.1, 6));
   const orbGeo = G(new THREE.SphereGeometry(0.36, 8, 6));
   const glowGeo = G(new THREE.SphereGeometry(0.5, 8, 6));
+
+  /* ---- static per-faction materials (created once, reused per spawn;
+   *      per-instance materials exist only where emissive is ANIMATED,
+   *      i.e. lancer telegraph strips and mine fuse cores) ---- */
+
+  const navRedMat = emissiveMat(0xff453a, 2.0); // port
+  const navGreenMat = emissiveMat(0x32d74b, 2.0); // starboard
+
+  const droneHullM = hullMat(0x8a5a64);
+  const droneEyeM = emissiveMat(ENEMIES.drone.color, 2.8);
+  const strikerHullM = hullMat(0x9a7a54);
+  const strikerGlowM = emissiveMat(ENEMIES.striker.color, 2.6);
+  const wardenHullM = hullMat(0x7a6f9a);
+  const wardenGlowM = emissiveMat(ENEMIES.warden.color, 2.2);
+  const lancerHullM = hullMat(0x5a8a76);
+  const lancerTipM = emissiveMat(ENEMIES.lancer.color, 2.2);
+  const seederHullM = hullMat(0x9a8a54);
+  const seederPodM = emissiveMat(ENEMIES.seeder.color, 2.0);
 
   /* ---- enemy health bars (readability, like a classic shmup) ---- */
 
@@ -163,70 +191,132 @@ export function createAssets() {
   function buildPlayer(hullId, accentHex) {
     const accent = emissiveMat(accentHex, 2.6);
     const engine = additiveMat(accentHex, 0.85);
-    const body = hullMat(0x3c4c66);
+    const alloy = hullMat(0x9daabc); // light airframe alloy
+    const alloyMid = hullMat(0x67728a); // trim / frames
+    const alloyDark = hullMat(0x3a4150); // anti-glare + stealth panels
     const grp = new THREE.Group();
 
-    // fuselage — tapered toward the nose
-    const fus = new THREE.Mesh(G(new THREE.CylinderGeometry(0.34, 0.95, 4.6, 8)), body);
-    fus.position.y = 0.2;
+    // ---- fuselage: flattened faceted body tapering to the nose ----
+    const fus = new THREE.Mesh(Gc('p-fus', () => new THREE.CylinderGeometry(0.3, 0.82, 4.6, 6)), alloy);
+    fus.scale.z = 0.6;
+    fus.position.y = 0.3;
     grp.add(fus);
 
-    const nose = new THREE.Mesh(G(new THREE.ConeGeometry(0.34, 1.2, 8)), darkMat);
-    nose.position.y = 3.1;
-    grp.add(nose);
-
-    // canopy
-    const canopy = new THREE.Mesh(G(new THREE.SphereGeometry(0.42, 10, 8)), glassMat);
-    canopy.scale.set(0.72, 1.7, 0.55);
-    canopy.position.set(0, 0.9, 0.42);
-    grp.add(canopy);
-
-    // wings, swept back
-    const wingGeo = G(new THREE.BoxGeometry(2.7, 1.25, 0.14));
-    for (const side of [-1, 1]) {
-      const w = new THREE.Mesh(wingGeo, body);
-      w.position.set(side * 1.62, -0.75, 0);
-      w.rotation.z = side * -0.3;
-      w.rotation.y = side * 0.12;
-      grp.add(w);
-      // wingtip light strip
-      const strip = new THREE.Mesh(G(new THREE.BoxGeometry(0.14, 1.0, 0.18)), accent);
-      strip.position.set(side * 2.85, -1.05, 0);
-      strip.rotation.z = side * -0.3;
-      grp.add(strip);
+    // chine strakes running along the fuselage sides
+    const strakeGeo = Gc('p-strake', () => new THREE.BoxGeometry(0.18, 3.1, 0.2));
+    for (const s of [-1, 1]) {
+      const st = new THREE.Mesh(strakeGeo, alloyMid);
+      st.position.set(s * 0.6, 0.1, 0.1);
+      st.rotation.z = s * -0.07;
+      grp.add(st);
     }
 
-    // engines + glow orbs (game pulses these via refs.engineGlows)
+    // ---- anti-glare nose cone + squadron accent ring ----
+    const nose = new THREE.Mesh(Gc('p-nose', () => new THREE.ConeGeometry(0.3, 1.35, 6)), alloyDark);
+    nose.scale.z = 0.6;
+    nose.position.y = 3.25;
+    grp.add(nose);
+    const noseRing = new THREE.Mesh(Gc('p-nosering', () => new THREE.CylinderGeometry(0.33, 0.37, 0.16, 6)), accent);
+    noseRing.scale.z = 0.6;
+    noseRing.position.y = 2.5;
+    grp.add(noseRing);
+
+    // ---- cockpit: framed glass canopy ----
+    const frame = new THREE.Mesh(Gc('p-frame', () => new THREE.SphereGeometry(0.5, 10, 8)), alloyMid);
+    frame.scale.set(0.62, 1.5, 0.4);
+    frame.position.set(0, 1.15, 0.38);
+    grp.add(frame);
+    const canopy = new THREE.Mesh(Gc('p-canopy', () => new THREE.SphereGeometry(0.42, 10, 8)), glassMat);
+    canopy.scale.set(0.58, 1.42, 0.44);
+    canopy.position.set(0, 1.15, 0.48);
+    grp.add(canopy);
+
+    // dorsal spine back to the tail
+    const spine = new THREE.Mesh(Gc('p-spine', () => new THREE.BoxGeometry(0.3, 2.6, 0.14)), alloyDark);
+    spine.position.set(0, -0.9, 0.4);
+    grp.add(spine);
+
+    // ---- wings: plane + leading edge + stripe + nav lights + cannons ----
+    const wingGeo = Gc('p-wing', () => new THREE.BoxGeometry(2.6, 1.35, 0.12));
+    const edgeGeo = Gc('p-edge', () => new THREE.BoxGeometry(2.45, 0.22, 0.15));
+    const stripeGeo = Gc('p-stripe', () => new THREE.BoxGeometry(0.5, 1.15, 0.14));
+    const navGeo = Gc('p-nav', () => new THREE.SphereGeometry(0.12, 6, 5));
+    const cannonGeo = Gc('p-cannon', () => new THREE.CylinderGeometry(0.09, 0.12, 1.5, 6));
+    const cannonTipGeo = Gc('p-cantip', () => new THREE.CylinderGeometry(0.05, 0.05, 0.45, 6));
+    for (const s of [-1, 1]) {
+      const w = new THREE.Mesh(wingGeo, alloy);
+      w.position.set(s * 1.72, -0.85, 0);
+      w.rotation.z = s * -0.42;
+      grp.add(w);
+      const le = new THREE.Mesh(edgeGeo, alloyDark); // leading edge
+      le.position.set(s * 1.62, -0.32, 0.03);
+      le.rotation.z = s * -0.42;
+      grp.add(le);
+      const stripe = new THREE.Mesh(stripeGeo, accent); // squadron stripe
+      stripe.position.set(s * 2.34, -1.18, 0.03);
+      stripe.rotation.z = s * -0.42;
+      grp.add(stripe);
+      // port-red / starboard-green navigation lights
+      const nav = new THREE.Mesh(navGeo, s < 0 ? navRedMat : navGreenMat);
+      nav.position.set(s * 2.9, -1.6, 0.1);
+      grp.add(nav);
+      // wing cannons — sit on the actual gameplay muzzle line (±1.0 world)
+      const cannon = new THREE.Mesh(cannonGeo, alloyDark);
+      cannon.position.set(s * 0.69, 1.55, -0.02);
+      grp.add(cannon);
+      const tip = new THREE.Mesh(cannonTipGeo, alloyMid);
+      tip.position.set(s * 0.69, 2.5, -0.02);
+      grp.add(tip);
+    }
+
+    // tail plane
+    const tail = new THREE.Mesh(Gc('p-tail', () => new THREE.BoxGeometry(1.7, 0.75, 0.1)), alloyMid);
+    tail.position.set(0, -2.05, 0.06);
+    grp.add(tail);
+
+    // sensor greebles on the hull top
+    const greebleGeo = Gc('p-greeble', () => new THREE.BoxGeometry(0.28, 0.5, 0.14));
+    const g1 = new THREE.Mesh(greebleGeo, alloyMid);
+    g1.position.set(0.26, 2.0, 0.26);
+    grp.add(g1);
+    const g2 = new THREE.Mesh(greebleGeo, alloyDark);
+    g2.position.set(-0.3, -0.15, 0.32);
+    grp.add(g2);
+
+    // ---- engine block + nozzles + glow (game pulses via refs.engineGlows) ----
+    const block = new THREE.Mesh(Gc('p-engblock', () => new THREE.BoxGeometry(1.5, 0.9, 0.5)), alloyDark);
+    block.position.set(0, -1.85, -0.02);
+    grp.add(block);
+
     const engineGlows = [];
-    const engGeo = G(new THREE.CylinderGeometry(0.3, 0.36, 1.1, 8));
-    const engineXs = hullId === 'specter' ? [0] : hullId === 'bastion' ? [-0.95, 0, 0.95] : [-0.58, 0.58];
+    const engGeo = Gc('p-eng', () => new THREE.CylinderGeometry(0.28, 0.34, 1.0, 8));
+    const engineXs = hullId === 'specter' ? [0] : hullId === 'bastion' ? [-0.95, 0, 0.95] : [-0.55, 0.55];
     for (const ex of engineXs) {
-      const eng = new THREE.Mesh(engGeo, darkMat);
-      eng.position.set(ex, -2.0, 0);
+      const eng = new THREE.Mesh(engGeo, alloyMid);
+      eng.position.set(ex, -2.25, 0);
       grp.add(eng);
       const glow = new THREE.Mesh(glowGeo, engine);
-      glow.scale.setScalar(0.62);
-      glow.position.set(ex, -2.7, 0);
+      glow.scale.setScalar(0.6);
+      glow.position.set(ex, -2.9, 0);
       grp.add(glow);
       engineGlows.push(glow);
     }
 
-    // hull-specific silhouettes
+    // ---- hull-specific silhouettes ----
     if (hullId === 'specter') {
       grp.scale.set(0.82, 1.14, 0.9);
-      const finGeo = G(new THREE.BoxGeometry(0.12, 1.5, 0.9));
-      const fin = new THREE.Mesh(finGeo, body);
+      const fin = new THREE.Mesh(Gc('p-fin', () => new THREE.BoxGeometry(0.12, 1.5, 0.9)), alloyDark);
       fin.position.set(0, -1.3, 0.55);
       fin.rotation.x = -0.35;
       grp.add(fin);
     } else if (hullId === 'bastion') {
       grp.scale.set(1.22, 0.96, 1.05);
-      const podGeo = G(new THREE.BoxGeometry(0.7, 1.9, 0.7));
+      const podGeo = Gc('p-pod', () => new THREE.BoxGeometry(0.7, 1.9, 0.7));
       for (const side of [-1, 1]) {
-        const pod = new THREE.Mesh(podGeo, darkMat);
+        const pod = new THREE.Mesh(podGeo, alloyDark);
         pod.position.set(side * 2.1, 0.15, -0.05);
         grp.add(pod);
-        const tip = new THREE.Mesh(G(new THREE.CylinderGeometry(0.12, 0.12, 0.5, 6)), accent);
+        const tip = new THREE.Mesh(Gc('p-podtip', () => new THREE.CylinderGeometry(0.12, 0.12, 0.5, 6)), accent);
         tip.position.set(side * 2.1, 1.25, 0);
         grp.add(tip);
       }
@@ -244,75 +334,154 @@ export function createAssets() {
    * ---------------------------------------------------------------------- */
 
   const builders = {
+    // Interceptor drone: armored core with four hull petals, sensor eye,
+    // rotating equator ring, rear antenna mast.
     drone() {
       const grp = new THREE.Group();
-      const shell = new THREE.Mesh(G(new THREE.OctahedronGeometry(0.95)), hullMat(0x8a4258));
-      shell.scale.set(1, 1.25, 1);
+      const shell = new THREE.Mesh(Gc('e-drone-core', () => new THREE.OctahedronGeometry(0.85)), droneHullM);
+      shell.scale.set(1, 1.2, 0.8);
       grp.add(shell);
-      const eye = new THREE.Mesh(orbGeo, emissiveMat(ENEMIES.drone.color, 2.8));
-      eye.scale.setScalar(0.85);
-      eye.position.y = -0.55;
+
+      const petalGeo = Gc('e-drone-petal', () => new THREE.BoxGeometry(0.72, 0.5, 0.14));
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const petal = new THREE.Mesh(petalGeo, darkMat);
+        petal.position.set(Math.cos(a) * 0.85, Math.sin(a) * 0.85, 0.22);
+        petal.rotation.z = a + Math.PI / 2;
+        grp.add(petal);
+      }
+
+      const eye = new THREE.Mesh(orbGeo, droneEyeM);
+      eye.scale.setScalar(0.8);
+      eye.position.set(0, -0.72, 0.15);
       grp.add(eye);
-      const ring = new THREE.Mesh(G(new THREE.TorusGeometry(1.2, 0.07, 6, 22)), darkMat);
-      ring.rotation.x = Math.PI / 2;
+
+      const mast = new THREE.Mesh(Gc('e-drone-mast', () => new THREE.CylinderGeometry(0.04, 0.04, 0.8, 4)), darkMat);
+      mast.position.set(0, 1.05, 0.1);
+      grp.add(mast);
+
+      const ring = new THREE.Mesh(Gc('e-drone-ring', () => new THREE.TorusGeometry(1.15, 0.08, 6, 22)), darkMat);
       grp.add(ring);
       grp.userData.spin = ring;
       return grp;
     },
 
+    // Dart fighter: faceted fuselage, canopy glint, swept wings with dark
+    // leading edges, twin tail fins, engine glow.
     striker() {
       const grp = new THREE.Group();
-      const body = new THREE.Mesh(G(new THREE.ConeGeometry(0.5, 2.7, 6)), hullMat(0x9a5c34));
+      const body = new THREE.Mesh(Gc('e-striker-body', () => new THREE.ConeGeometry(0.48, 2.7, 6)), strikerHullM);
       body.rotation.x = Math.PI; // nose toward player
+      body.scale.z = 0.7;
       grp.add(body);
-      const wingGeo = G(new THREE.BoxGeometry(1.9, 0.7, 0.1));
+
+      const canopy = new THREE.Mesh(Gc('e-striker-canopy', () => new THREE.SphereGeometry(0.22, 8, 6)), glassMat);
+      canopy.scale.set(0.8, 1.5, 0.6);
+      canopy.position.set(0, -0.15, 0.25);
+      grp.add(canopy);
+
+      const wingGeo = Gc('e-striker-wing', () => new THREE.BoxGeometry(1.8, 0.68, 0.1));
+      const edgeGeo = Gc('e-striker-edge', () => new THREE.BoxGeometry(1.7, 0.16, 0.12));
       for (const side of [-1, 1]) {
-        const w = new THREE.Mesh(wingGeo, darkMat);
-        w.position.set(side * 1.05, 0.55, 0);
+        const w = new THREE.Mesh(wingGeo, strikerHullM);
+        w.position.set(side * 1.02, 0.55, 0);
         w.rotation.z = side * 0.55;
         grp.add(w);
+        const le = new THREE.Mesh(edgeGeo, darkMat);
+        le.position.set(side * 1.0, 0.32, 0.03);
+        le.rotation.z = side * 0.55;
+        grp.add(le);
       }
-      const tail = new THREE.Mesh(orbGeo, emissiveMat(ENEMIES.striker.color, 2.6));
-      tail.scale.setScalar(0.7);
-      tail.position.y = 1.3;
+
+      const finGeo = Gc('e-striker-fin', () => new THREE.BoxGeometry(0.1, 0.55, 0.5));
+      for (const side of [-1, 1]) {
+        const fin = new THREE.Mesh(finGeo, darkMat);
+        fin.position.set(side * 0.35, 1.05, 0.2);
+        grp.add(fin);
+      }
+
+      const tail = new THREE.Mesh(orbGeo, strikerGlowM);
+      tail.scale.setScalar(0.65);
+      tail.position.y = 1.35;
       grp.add(tail);
       return grp;
     },
 
+    // Armored gunship: hex hull under a top armor plate, four gun barrels
+    // facing the player, glowing shield edge, command dome.
     warden() {
       const grp = new THREE.Group();
-      const bulk = new THREE.Mesh(G(new THREE.CylinderGeometry(1.7, 2.0, 1.5, 6)), hullMat(0x6a4e96));
+      const bulk = new THREE.Mesh(Gc('e-warden-bulk', () => new THREE.CylinderGeometry(1.7, 2.0, 1.3, 6)), wardenHullM);
       bulk.rotation.x = Math.PI / 2;
       grp.add(bulk);
+
+      const plateTop = new THREE.Mesh(Gc('e-warden-top', () => new THREE.CylinderGeometry(1.35, 1.45, 0.28, 6)), darkMat);
+      plateTop.rotation.x = Math.PI / 2;
+      plateTop.position.z = 0.75;
+      grp.add(plateTop);
+
+      const dome = new THREE.Mesh(Gc('e-warden-dome', () => new THREE.SphereGeometry(0.5, 10, 8)), wardenGlowM);
+      dome.scale.set(1, 1, 0.55);
+      dome.position.z = 0.95;
+      grp.add(dome);
+
+      // forward gun battery
+      const gunGeo = Gc('e-warden-gun', () => new THREE.CylinderGeometry(0.09, 0.11, 1.1, 6));
+      for (const gx of [-1.15, -0.4, 0.4, 1.15]) {
+        const gun = new THREE.Mesh(gunGeo, darkMat);
+        gun.position.set(gx, -1.85, 0.15);
+        grp.add(gun);
+      }
+
       // frontal armor plate with glowing edge — reads as "shielded"
-      const plate = new THREE.Mesh(G(new THREE.BoxGeometry(3.6, 0.35, 1.7)), darkMat);
+      const plate = new THREE.Mesh(Gc('e-warden-plate', () => new THREE.BoxGeometry(3.6, 0.35, 1.5)), darkMat);
       plate.position.y = -1.35;
       grp.add(plate);
-      const edge = new THREE.Mesh(G(new THREE.BoxGeometry(3.6, 0.1, 0.16)), emissiveMat(ENEMIES.warden.color, 2.4));
+      const edge = new THREE.Mesh(Gc('e-warden-edge', () => new THREE.BoxGeometry(3.6, 0.1, 0.16)), wardenGlowM);
       edge.position.set(0, -1.55, 0.55);
       grp.add(edge);
-      const core = new THREE.Mesh(orbGeo, emissiveMat(ENEMIES.warden.color, 2.0));
-      core.position.z = 0.9;
-      grp.add(core);
+
       grp.userData.spin = bulk;
       return grp;
     },
 
+    // Spear frame: long needle hull, collar ring, cross stabilizers, nose
+    // tip light; telegraph strips flare before the dash (per-instance mats).
     lancer() {
       const grp = new THREE.Group();
-      const needle = new THREE.Mesh(G(new THREE.ConeGeometry(0.36, 3.6, 5)), hullMat(0x3d7a62));
+      const needle = new THREE.Mesh(Gc('e-lancer-needle', () => new THREE.ConeGeometry(0.34, 3.6, 5)), lancerHullM);
       needle.rotation.x = Math.PI;
       grp.add(needle);
-      const vaneGeo = G(new THREE.BoxGeometry(1.1, 0.5, 0.08));
-      const telegraphMats = [];
+
+      const tipLight = new THREE.Mesh(orbGeo, lancerTipM);
+      tipLight.scale.setScalar(0.45);
+      tipLight.position.y = -1.85;
+      grp.add(tipLight);
+
+      const collar = new THREE.Mesh(Gc('e-lancer-collar', () => new THREE.TorusGeometry(0.5, 0.12, 6, 14)), darkMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 0.35;
+      grp.add(collar);
+
+      const stabGeo = Gc('e-lancer-stab', () => new THREE.BoxGeometry(1.15, 0.42, 0.08));
       for (const side of [-1, 1]) {
-        const v = new THREE.Mesh(vaneGeo, darkMat);
-        v.position.set(side * 0.62, 1.0, 0);
+        const v = new THREE.Mesh(stabGeo, darkMat);
+        v.position.set(side * 0.6, 1.05, 0);
         v.rotation.z = side * 0.85;
         grp.add(v);
-        const tm = emissiveMat(ENEMIES.lancer.color, 1.2);
-        const strip = new THREE.Mesh(G(new THREE.BoxGeometry(0.1, 1.6, 0.12)), tm);
-        strip.position.set(side * 0.24, -0.4, 0.12);
+        const vTop = new THREE.Mesh(stabGeo, darkMat);
+        vTop.scale.setScalar(0.6);
+        vTop.position.set(side * 0.3, 1.35, 0.28);
+        vTop.rotation.z = side * 0.5;
+        grp.add(vTop);
+      }
+
+      const telegraphMats = [];
+      const stripGeo = Gc('e-lancer-strip', () => new THREE.BoxGeometry(0.1, 1.6, 0.12));
+      for (const side of [-1, 1]) {
+        const tm = emissiveMat(ENEMIES.lancer.color, 1.2); // animated per instance
+        const strip = new THREE.Mesh(stripGeo, tm);
+        strip.position.set(side * 0.24, -0.4, 0.14);
         grp.add(strip);
         telegraphMats.push(tm);
       }
@@ -320,19 +489,33 @@ export function createAssets() {
       return grp;
     },
 
+    // Mine carrier: flattened hull, bridge fin, mine racks slung under the
+    // beam, amber ordnance pods, rotating belt.
     seeder() {
       const grp = new THREE.Group();
-      const body = new THREE.Mesh(G(new THREE.SphereGeometry(1.4, 12, 9)), hullMat(0x93803f));
-      body.scale.set(1.15, 1, 0.9);
+      const body = new THREE.Mesh(Gc('e-seeder-body', () => new THREE.SphereGeometry(1.35, 12, 9)), seederHullM);
+      body.scale.set(1.2, 1, 0.7);
       grp.add(body);
-      const belt = new THREE.Mesh(G(new THREE.TorusGeometry(1.45, 0.16, 6, 20)), darkMat);
-      belt.rotation.x = Math.PI / 2;
+
+      const bridge = new THREE.Mesh(Gc('e-seeder-bridge', () => new THREE.BoxGeometry(0.34, 1.1, 0.4)), darkMat);
+      bridge.position.set(0, 0.45, 0.75);
+      grp.add(bridge);
+
+      const rackGeo = Gc('e-seeder-rack', () => new THREE.BoxGeometry(0.5, 1.6, 0.3));
+      for (const side of [-1, 1]) {
+        const rack = new THREE.Mesh(rackGeo, darkMat);
+        rack.position.set(side * 1.05, -0.3, -0.4);
+        grp.add(rack);
+      }
+
+      const belt = new THREE.Mesh(Gc('e-seeder-belt', () => new THREE.TorusGeometry(1.5, 0.14, 6, 20)), darkMat);
       grp.add(belt);
-      const podGeo = G(new THREE.SphereGeometry(0.3, 8, 6));
+
+      const podGeo = Gc('e-seeder-pod', () => new THREE.SphereGeometry(0.28, 8, 6));
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-        const pod = new THREE.Mesh(podGeo, emissiveMat(ENEMIES.seeder.color, 2.0));
-        pod.position.set(Math.cos(a) * 1.5, Math.sin(a) * 1.35, 0.25);
+        const pod = new THREE.Mesh(podGeo, seederPodM);
+        pod.position.set(Math.cos(a) * 1.55, Math.sin(a) * 1.35, 0.3);
         grp.add(pod);
       }
       grp.userData.spin = belt;
@@ -341,10 +524,18 @@ export function createAssets() {
 
     mine() {
       const grp = new THREE.Group();
-      const shell = new THREE.Mesh(G(new THREE.TetrahedronGeometry(0.75)), darkMat);
+      const shell = new THREE.Mesh(Gc('e-mine-shell', () => new THREE.TetrahedronGeometry(0.75)), darkMat);
       grp.add(shell);
-      const core = new THREE.Mesh(orbGeo, emissiveMat(ENEMIES.mine.color, 2.6));
-      core.scale.setScalar(0.55);
+      const spikeGeo = Gc('e-mine-spike', () => new THREE.ConeGeometry(0.08, 0.5, 4));
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const spike = new THREE.Mesh(spikeGeo, darkMat);
+        spike.position.set(Math.cos(a) * 0.6, Math.sin(a) * 0.6, 0);
+        spike.rotation.z = a - Math.PI / 2;
+        grp.add(spike);
+      }
+      const core = new THREE.Mesh(orbGeo, emissiveMat(ENEMIES.mine.color, 2.6)); // animated per instance
+      core.scale.setScalar(0.6);
       grp.add(core);
       grp.userData.spin = shell;
       grp.userData.refs = { pulseMat: core.material };
