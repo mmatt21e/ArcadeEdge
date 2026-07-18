@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- viewport-fit=cover so the app can extend under notches; safe-area
+       insets are respected in css/app.css. user-scalable=no prevents
+       double-tap zoom from fighting game touch controls. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Arcade Edge</title>
+  <meta name="description" content="Arcade Edge — a personal arcade cabinet. Install once, play anywhere, fully offline.">
+  <meta name="theme-color" content="#05070d">
+
+  <!-- PWA manifest + icons (all paths relative for GitHub Pages subdirectories) -->
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+
+  <!-- iOS standalone hints (Safari ignores most of manifest.json) -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Arcade Edge">
+
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+  <!-- Screens (install splash / library / running game) are mounted here by
+       the router. Overlays (pause menu, dialogs, toasts) live in their own
+       root so they always stack above the active screen. -->
+  <div id="app">
+    <div id="screen-root"></div>
+    <div id="overlay-root"></div>
+  </div>
+
+  <noscript>
+    <div class="noscript-notice">
+      Arcade Edge needs JavaScript to run. Please enable it and reload.
+    </div>
+  </noscript>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to Arcade Edge are documented here.
+Versioning follows [semantic versioning](https://semver.org/); the service
+worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
+
+## [0.2.0] - 2026-07-18
+
+### Added
+- Flagship game: **Astro Blaster Elite** — a cinematic WebGL fleet-defense
+  shooter (Three.js, UnrealBloom + FXAA, GPU particle pools, dynamic
+  lighting, camera shake / FOV punches).
+- Six hostile classes with distinct behaviors (drones, strikers, wardens,
+  lancers, seeders, homing mines) and the multi-phase Gate Sentinel boss
+  with weak-point windows every 5th wave.
+- Persistent progression: alloy salvage economy, six upgrade tracks, three
+  unlockable hulls that change gameplay (Vanguard / Specter / Bastion).
+- Local Meridian leaderboard: nine rival pilots whose scores scale with the
+  player's best, merged with the player's top five runs.
+- Daily challenge (seeded runs with four rotating modifiers), Elite mode
+  (unlocked by defeating the first boss), nine achievements.
+- Combo multiplier + graze scoring, pickups (shield / overclock / nova),
+  synthesized engine loop, adaptive music, and full game SFX.
+
+## [0.1.0] - 2026-07-18
+
+### Added
+- App shell: SPA router with animated screen transitions, hash-based
+  navigation, and full teardown between screens.
+- Install flow: standalone/iOS detection, captured `beforeinstallprompt`
+  with a custom install CTA, iOS Add-to-Home-Screen walkthrough with inline
+  SVG glyphs, persistent "continue in browser" choice.
+- Game library: registry-driven card grid, procedural SVG key-art for the
+  flagship and four coming-soon titles, best-score display, settings sheet
+  (global mute, graphics quality, haptics, reset progress with confirmation).
+- Shared core for game modules: audio manager (Web Audio synthesis, buses,
+  pause ducking, ambient library loop), input abstraction (keyboard, virtual
+  touch stick + buttons, gamepad), namespaced storage helper, shared pause /
+  game-over / dialog / toast overlays, daily-challenge seed utility.
+- PWA: web manifest, versioned pre-caching service worker (cache-first,
+  offline navigation fallback, update toast), generated SVG + PNG icons.
+- Vendored Three.js r128 with UnrealBloom/FXAA post-processing passes.
+- `GAME_TEMPLATE.md` documenting the game-module interface and the exact
+  checklist for adding future games.
