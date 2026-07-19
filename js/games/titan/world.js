@@ -23,8 +23,8 @@ import { ARENA } from './data.js';
 
 const QUALITY_PRESETS = {
   low: { prCap: 1.0, bloom: false, sparks: 400, lights: 0, stars: 250 },
-  medium: { prCap: 1.5, bloom: { strength: 0.75, radius: 0.5, threshold: 0.8 }, sparks: 900, lights: 3, stars: 450 },
-  high: { prCap: 2.0, bloom: { strength: 0.9, radius: 0.6, threshold: 0.74 }, sparks: 1600, lights: 5, stars: 650 },
+  medium: { prCap: 1.5, bloom: { strength: 0.7, radius: 0.5, threshold: 0.86 }, sparks: 900, lights: 3, stars: 450 },
+  high: { prCap: 2.0, bloom: { strength: 0.85, radius: 0.6, threshold: 0.82 }, sparks: 1600, lights: 5, stars: 650 },
 };
 
 /* ==========================================================================
@@ -323,14 +323,15 @@ function bakeFloorTexture(pal) {
   }
   g.globalAlpha = 1;
 
-  // arena markings: center ring + team-color boundary ring
+  // arena markings: center ring + team-color boundary ring (kept dim —
+  // painted lines on dirt, not light strips)
   g.strokeStyle = pal.line;
-  g.globalAlpha = 0.5;
+  g.globalAlpha = 0.28;
   g.lineWidth = 7;
   g.beginPath();
   g.arc(cx, cx, 120, 0, Math.PI * 2);
   g.stroke();
-  g.globalAlpha = 0.75;
+  g.globalAlpha = 0.4;
   g.lineWidth = 13;
   g.beginPath();
   g.arc(cx, cx, S / 2 - 34, 0, Math.PI * 2);
@@ -341,7 +342,7 @@ function bakeFloorTexture(pal) {
   g.save();
   g.translate(cx, cx);
   g.fillStyle = pal.line;
-  g.globalAlpha = 0.32;
+  g.globalAlpha = 0.16;
   g.font = `900 92px system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -406,6 +407,40 @@ function bakeStandTexture(pal) {
   return tex;
 }
 
+/**
+ * Tiny equirect "stadium at night" environment: dark zenith, a bright band
+ * of floodlights and crowd glow at the horizon, warm dirt bounce below.
+ * PMREM-filtered into scene.environment so every PBR material — truck
+ * paint, chrome, glass — picks up believable reflections.
+ */
+function bakeEnvTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, '#04060e');
+  grad.addColorStop(0.5, '#0b1024');
+  grad.addColorStop(0.68, '#2c3050');
+  grad.addColorStop(0.76, '#8a835e');
+  grad.addColorStop(0.82, '#4a3a22');
+  grad.addColorStop(1, '#20160c');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 128);
+  // floodlight hot spots around the horizon band
+  for (const fx of [24, 88, 152, 216]) {
+    const rg = g.createRadialGradient(fx, 92, 0, fx, 92, 24);
+    rg.addColorStop(0, 'rgba(255,246,214,0.95)');
+    rg.addColorStop(0.4, 'rgba(255,236,190,0.4)');
+    rg.addColorStop(1, 'rgba(255,236,190,0)');
+    g.fillStyle = rg;
+    g.fillRect(fx - 24, 68, 48, 48);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  return tex;
+}
+
 function bakeWallTexture(pal) {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -451,7 +486,7 @@ export class World {
     this.renderer.setClearColor(0x070a18, 1);
     this.renderer.outputEncoding = THREE.sRGBEncoding;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.0;
     container.appendChild(this.renderer.domElement);
 
     /* ---- scene & camera: low chase cam behind the truck ---- */
@@ -468,16 +503,23 @@ export class World {
     this.follow = { x: 0, y: 0, z: 0, heading: 0, speed: 0, air: false };
 
     /* ---- stadium lighting ---- */
-    this.scene.add(new THREE.AmbientLight(0x4a5578, 0.85));
+    this.scene.add(new THREE.AmbientLight(0x4a5578, 0.5));
     // two crossed floodlight key lights — the classic stadium double shadow
-    const keyA = new THREE.DirectionalLight(0xfff2d8, 1.15);
+    const keyA = new THREE.DirectionalLight(0xfff2d8, 0.95);
     keyA.position.set(60, 90, 40);
     this.scene.add(keyA);
-    const keyB = new THREE.DirectionalLight(0xd8e8ff, 0.75);
+    const keyB = new THREE.DirectionalLight(0xd8e8ff, 0.6);
     keyB.position.set(-70, 80, -30);
     this.scene.add(keyB);
-    this._accentLight = new THREE.HemisphereLight(0x8090c0, 0x201408, 0.4);
+    this._accentLight = new THREE.HemisphereLight(0x8090c0, 0x201408, 0.3);
     this.scene.add(this._accentLight);
+
+    /* ---- image-based lighting: floodlit-stadium reflections ---- */
+    this._envSrcTex = bakeEnvTexture();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this._envRT = pmrem.fromEquirectangular(this._envSrcTex);
+    pmrem.dispose();
+    this.scene.environment = this._envRT.texture;
 
     /* ---- venue group (rebuilt per arena) + shared sky ---- */
     this._venue = null;
@@ -523,11 +565,11 @@ export class World {
     const n = this.q.stars;
     const arr = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
-      // dome of stars well above the stands
+      // dome of stars well above and beyond the stands
       const a = Math.random() * Math.PI * 2;
-      const r = 90 + Math.random() * 240;
+      const r = ARENA.radius + 44 + Math.random() * 260;
       arr[i * 3] = Math.cos(a) * r;
-      arr[i * 3 + 1] = 55 + Math.random() * 160;
+      arr[i * 3 + 1] = 60 + Math.random() * 170;
       arr[i * 3 + 2] = Math.sin(a) * r;
     }
     geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
@@ -560,10 +602,13 @@ export class World {
     const g = new THREE.Group();
     const R = ARENA.radius;
 
-    // dirt floor
+    // dirt floor (matte and env-dimmed so the dirt never blows out under
+    // the floodlights — the trucks are the bright thing, not the ground)
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(R + 10, 72),
-      new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.94, metalness: 0.04 })
+      new THREE.MeshStandardMaterial({
+        map: tex.floor, roughness: 0.98, metalness: 0.0, envMapIntensity: 0.15,
+      })
     );
     floor.rotation.x = -Math.PI / 2;
     g.add(floor);
@@ -782,6 +827,8 @@ export class World {
       tex.wall.dispose();
     }
     this._texCache.clear();
+    this._envSrcTex.dispose();
+    if (this._envRT) this._envRT.dispose();
 
     this.scene.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();

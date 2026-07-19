@@ -4,6 +4,26 @@ All notable changes to Arcade Edge are documented here.
 Versioning follows [semantic versioning](https://semver.org/); the service
 worker cache (`CACHE_VERSION` in `sw.js`) is bumped with every release.
 
+## [0.6.1] - 2026-07-18
+
+### Changed
+- Turbo Titan Arena trucks rebuilt for realism: knobby treaded tires with
+  sidewalls, spoked rims and chrome hubs, suspension shocks with accent
+  springs, sloped hood with intake scoop, chrome bull bar and grille slats,
+  headlights/taillights, side windows, mirrors, mudflaps, wheel arches, and
+  glossier clear-coat paint lit by a new floodlit-stadium environment map
+  (real reflections on paint, chrome, and glass).
+- Arena floor enlarged 50% (radius 56 → 84, 2.25× the area); prop layouts
+  now scale with the arena radius and carry more cars, crates, barrels,
+  and bounce pads to fill the bigger bowl.
+- Ramps are now one-way: the deck only carries trucks entering from the low
+  side, and hitting a ramp from the back or side stops you like a wall.
+
+### Fixed
+- Steering was mirrored (left steered right and vice versa) — stick/keys
+  now match the chase camera's screen directions, on the ground and in the
+  air, with the body roll leaning correctly into turns.
+
 ## [0.6.0] - 2026-07-18
 
 ### Added

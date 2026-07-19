@@ -1271,7 +1271,9 @@ export default function createGame(ctx) {
       const speedK = clamp(Math.abs(r.speed) / 14, 0, 1);
       let steerRate = st.steer * speedK * (drifting ? 1.7 : 1) * (r.oiled ? 0.45 : 1);
       if (r.speed < 0) steerRate = -steerRate; // reversing steers naturally
-      r.heading += steer * steerRate * dt;
+      // camera looks along +z, so +x is screen-LEFT: negate stick x so
+      // pressing right turns the truck toward screen right
+      r.heading -= steer * steerRate * dt;
 
       r.x += Math.sin(r.heading) * r.speed * dt;
       r.z += Math.cos(r.heading) * r.speed * dt;
@@ -1282,9 +1284,9 @@ export default function createGame(ctx) {
       if (drifting) regen += TRUCK.driftBoostRegen;
       r.boost = Math.min(st.boostMax, r.boost + regen * dt);
 
-      // visual pitch/roll from drive forces
+      // visual pitch/roll from drive forces (roll sign tracks the corrected steering)
       r.pitch += ((-throttle * 0.09 * speedK) - r.pitch) * Math.min(1, dt * 7);
-      r.roll += ((steer * -0.14 * speedK * (drifting ? 1.6 : 1)) - r.roll) * Math.min(1, dt * 7);
+      r.roll += ((steer * 0.14 * speedK * (drifting ? 1.6 : 1)) - r.roll) * Math.min(1, dt * 7);
 
       // drift dirt + boost flames
       if (drifting && Math.random() < 0.85) {
@@ -1309,7 +1311,7 @@ export default function createGame(ctx) {
       r.x += Math.sin(r.heading) * r.speed * dt;
       r.z += Math.cos(r.heading) * r.speed * dt;
 
-      const yawIn = steer * TRUCK.airSteer * st.airControl * dt;
+      const yawIn = -steer * TRUCK.airSteer * st.airControl * dt;
       r.heading += yawIn;
       r.yawTotal += yawIn;
       const pitchIn = clamp(-inp.moveY, -1, 1) * TRUCK.airPitch * st.airControl * dt;
@@ -1352,6 +1354,7 @@ export default function createGame(ctx) {
       } else {
         r.y = 0;
       }
+      blockWrongWayRamps(r);
     }
 
     /* ---- zones: oil / pads / pylons ---- */
@@ -1544,7 +1547,13 @@ export default function createGame(ctx) {
     r.z = p.z + nz * minD;
   }
 
-  /** Ramp deck height under (x,z); also records launch alignment. */
+  /**
+   * Ramp deck height under (x,z); also records launch alignment.
+   * Ramps are ONE-WAY: when a heading is given (grounded driving), the deck
+   * only carries a truck approaching from the low side — wrong-way and
+   * sideways entries get no ride-up (blockWrongWayRamps() makes them solid).
+   * With no heading (airborne landing query) the deck always catches you.
+   */
   function groundHeightAt(x, z, heading = null) {
     let h = 0;
     for (const rp of ramps) {
@@ -1555,6 +1564,10 @@ export default function createGame(ctx) {
       const lx = dx * cos - dz * sin;
       const lz = dx * sin + dz * cos;
       if (Math.abs(lx) <= 3.9 && lz >= -3.2 && lz <= 3.2) {
+        if (heading != null && run) {
+          const fwd = run.speed < 0 ? heading + Math.PI : heading;
+          if (Math.cos(fwd - rp.rot) < 0.25) continue; // wrong side — no ride
+        }
         const hh = clamp(((lz + 3) / 6) * 3.7, 0, 3.7);
         if (hh > h) {
           h = hh;
@@ -1565,6 +1578,32 @@ export default function createGame(ctx) {
       }
     }
     return h;
+  }
+
+  /** Wrong-way ramp entries are solid: shove the truck back out. */
+  function blockWrongWayRamps(r) {
+    if (r.air || r.y > 0.4) return;
+    for (const rp of ramps) {
+      const dx = r.x - rp.x;
+      const dz = r.z - rp.z;
+      const cos = Math.cos(rp.rot);
+      const sin = Math.sin(rp.rot);
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+      if (Math.abs(lx) > 3.9 || lz < -3.2 || lz > 3.2) continue;
+      const fwd = r.speed < 0 ? r.heading + Math.PI : r.heading;
+      if (Math.cos(fwd - rp.rot) >= 0.25) continue; // riding it legitimately
+      const d = Math.hypot(dx, dz) || 0.01;
+      pushOut(r, rp, d, 5.4);
+      if (Math.abs(r.speed) > 12) {
+        gameAudio.impact(false);
+        world.addShake(0.15);
+        world.sparks.burst({
+          pos: { x: r.x, y: 0.8, z: r.z }, count: 8, color: 0xffe9a0, speed: 8, life: 0.35, size: 1.6,
+        });
+      }
+      r.speed *= 0.45;
+    }
   }
 
   /** Player ⇄ rival/boss collision with ram resolution. */
@@ -2028,6 +2067,7 @@ export default function createGame(ctx) {
         get boss() { return boss; },
         get rivals() { return rivals; },
         get props() { return props.concat(ramps, zones); },
+        get world() { return world; },
         addScore: (n, o) => addScore(n, o),
         wreckOne: () => { if (rivals[0]) wreckRival(rivals[0]); },
         damageBoss: (n) => damageBoss(n),

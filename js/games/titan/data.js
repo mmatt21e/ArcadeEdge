@@ -11,7 +11,7 @@
 /* ---- arena (world units, ground plane = XZ, Y is up) ---------------------- */
 
 export const ARENA = {
-  radius: 56, // playable floor radius; the wall ring sits here
+  radius: 84, // playable floor radius; the wall ring sits here
   wallBounce: 0.55, // velocity kept after hitting the wall
   gravity: 34,
 };
@@ -240,18 +240,19 @@ export const ARENAS = [
     },
     layout(rng) {
       const props = [];
+      const R = ARENA.radius;
       // ring of crushable cars around the center
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + rng() * 0.3;
-        props.push({ kind: 'car', x: Math.cos(a) * 17, z: Math.sin(a) * 17, rot: a + Math.PI / 2 });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + rng() * 0.3;
+        props.push({ kind: 'car', x: Math.cos(a) * R * 0.3, z: Math.sin(a) * R * 0.3, rot: a + Math.PI / 2 });
       }
       // four big ramps facing the center (jump the car ring)
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-        props.push({ kind: 'ramp', x: Math.cos(a) * 32, z: Math.sin(a) * 32, rot: faceCenter(a) });
+        props.push({ kind: 'ramp', x: Math.cos(a) * R * 0.55, z: Math.sin(a) * R * 0.55, rot: faceCenter(a) });
       }
-      scatter(props, 'crate', 10, 24, 48, rng);
-      scatter(props, 'barrel', 4, 26, 44, rng);
+      scatter(props, 'crate', 14, R * 0.42, R * 0.86, rng);
+      scatter(props, 'barrel', 6, R * 0.46, R * 0.8, rng);
       return props;
     },
   },
@@ -266,10 +267,11 @@ export const ARENAS = [
     },
     layout(rng) {
       const props = [];
+      const R = ARENA.radius;
       // barrel clusters — chain explosions are the arena gimmick
-      for (let c = 0; c < 4; c++) {
+      for (let c = 0; c < 5; c++) {
         const a = rng() * Math.PI * 2;
-        const r = 18 + rng() * 24;
+        const r = R * (0.32 + rng() * 0.43);
         const cx = Math.cos(a) * r;
         const cz = Math.sin(a) * r;
         for (let i = 0; i < 3; i++) {
@@ -278,11 +280,11 @@ export const ARENAS = [
       }
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2 + rng();
-        props.push({ kind: 'ramp', x: Math.cos(a) * 28, z: Math.sin(a) * 28, rot: faceCenter(a) });
-        props.push({ kind: 'oil', x: Math.cos(a + 1.0) * 20, z: Math.sin(a + 1.0) * 20, r: 7 });
+        props.push({ kind: 'ramp', x: Math.cos(a) * R * 0.5, z: Math.sin(a) * R * 0.5, rot: faceCenter(a) });
+        props.push({ kind: 'oil', x: Math.cos(a + 1.0) * R * 0.36, z: Math.sin(a + 1.0) * R * 0.36, r: 8 });
       }
-      scatter(props, 'car', 4, 12, 40, rng);
-      scatter(props, 'crate', 12, 14, 48, rng);
+      scatter(props, 'car', 6, R * 0.21, R * 0.71, rng);
+      scatter(props, 'crate', 16, R * 0.25, R * 0.86, rng);
       return props;
     },
   },
@@ -297,23 +299,24 @@ export const ARENAS = [
     },
     layout(rng) {
       const props = [];
+      const R = ARENA.radius;
       // bounce pads — this arena is about air
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2 + rng() * 0.4;
-        const r = 14 + rng() * 22;
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + rng() * 0.4;
+        const r = R * (0.25 + rng() * 0.4);
         props.push({ kind: 'pad', x: Math.cos(a) * r, z: Math.sin(a) * r });
       }
       // shock pylons guarding the middle
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2 + 0.5;
-        props.push({ kind: 'pylon', x: Math.cos(a) * 10, z: Math.sin(a) * 10, r: 6 });
+        props.push({ kind: 'pylon', x: Math.cos(a) * R * 0.18, z: Math.sin(a) * R * 0.18, r: 6 });
       }
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 3; i++) {
         const a = rng() * Math.PI * 2;
-        props.push({ kind: 'ramp', x: Math.cos(a) * 34, z: Math.sin(a) * 34, rot: faceCenter(a) });
+        props.push({ kind: 'ramp', x: Math.cos(a) * R * 0.6, z: Math.sin(a) * R * 0.6, rot: faceCenter(a) });
       }
-      scatter(props, 'car', 5, 20, 44, rng);
-      scatter(props, 'crate', 8, 18, 46, rng);
+      scatter(props, 'car', 7, R * 0.36, R * 0.79, rng);
+      scatter(props, 'crate', 11, R * 0.32, R * 0.82, rng);
       return props;
     },
   },

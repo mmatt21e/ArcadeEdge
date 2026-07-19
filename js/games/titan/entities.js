@@ -49,25 +49,87 @@ export function createAssets() {
 
   /* ---- shared materials -------------------------------------------------- */
 
+  // knobby-tread texture baked once: chevron lug blocks wrapped around the
+  // tire's circumference (map + bump), so the rubber reads as real off-road
+  // rubber instead of a flat cylinder
+  const treadTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = '#101318';
+    g.fillRect(0, 0, 128, 64);
+    g.fillStyle = '#1e232c';
+    for (let x = 0; x < 128; x += 16) {
+      // staggered lug blocks in two rows
+      g.fillRect(x + 1, 4, 10, 24);
+      g.fillRect(x + 9, 36, 10, 24);
+    }
+    g.fillStyle = '#0a0c10';
+    for (let x = 0; x < 128; x += 16) g.fillRect(x + 12, 0, 3, 64);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(6, 1);
+    texs.push(t);
+    return t;
+  })();
+
   const rubber = M('rubber', () => new THREE.MeshStandardMaterial({
-    color: 0x14161c, roughness: 0.92, metalness: 0.05,
+    color: 0xffffff, map: treadTex, bumpMap: treadTex, bumpScale: 0.35,
+    roughness: 0.94, metalness: 0.02,
   }));
-  const hubMat = M('hub', () => new THREE.MeshStandardMaterial({
-    color: 0xb9c2d4, roughness: 0.35, metalness: 0.85,
+  const sidewall = M('sidewall', () => new THREE.MeshStandardMaterial({
+    color: 0x14161c, roughness: 0.9, metalness: 0.04,
+  }));
+  const rimMat = M('rim', () => new THREE.MeshStandardMaterial({
+    color: 0xc8d0de, roughness: 0.25, metalness: 0.9,
   }));
   const darkSteel = M('darkSteel', () => new THREE.MeshStandardMaterial({
     color: 0x232833, roughness: 0.55, metalness: 0.6,
   }));
   const chrome = M('chrome', () => new THREE.MeshStandardMaterial({
-    color: 0xd8e0ee, roughness: 0.22, metalness: 0.95,
+    color: 0xd8e0ee, roughness: 0.12, metalness: 1.0,
   }));
   const glass = M('glass', () => new THREE.MeshStandardMaterial({
-    color: 0x0e1622, roughness: 0.15, metalness: 0.8,
+    color: 0x101a28, roughness: 0.06, metalness: 0.9,
+  }));
+  const headlightMat = M('headlight', () => new THREE.MeshStandardMaterial({
+    color: 0xf8fbff, emissive: 0xf0f6ff, emissiveIntensity: 2.2, roughness: 0.2,
+  }));
+  const taillightMat = M('taillight', () => new THREE.MeshStandardMaterial({
+    color: 0xff2a20, emissive: 0xff2a20, emissiveIntensity: 1.8, roughness: 0.3,
   }));
 
+  // glossy clear-coat feel: low roughness + env-map reflections (world.js
+  // supplies a floodlit-stadium environment)
   const bodyMat = (hex) => M(`body:${hex}`, () => new THREE.MeshStandardMaterial({
-    color: hex, roughness: 0.42, metalness: 0.55,
+    color: hex, roughness: 0.28, metalness: 0.45,
   }));
+
+  // race-number door roundel, baked per number and shared across spawns
+  const roundelMat = (num) => M(`roundel:${num}`, () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 64, 64);
+    g.fillStyle = '#f2f2ee';
+    g.beginPath();
+    g.arc(32, 32, 30, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#1a1c22';
+    g.lineWidth = 3.5;
+    g.stroke();
+    g.fillStyle = '#1a1c22';
+    g.font = '900 34px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(num), 32, 34);
+    const t = new THREE.CanvasTexture(c);
+    texs.push(t);
+    return new THREE.MeshStandardMaterial({
+      map: t, transparent: true, roughness: 0.5, metalness: 0.1,
+    });
+  });
   const glowMat = (hex, intensity = 1.6) => M(`glow:${hex}:${intensity}`, () => new THREE.MeshStandardMaterial({
     color: hex, emissive: hex, emissiveIntensity: intensity, roughness: 0.4, metalness: 0.2,
   }));
@@ -77,18 +139,45 @@ export function createAssets() {
    * strip and boost flames in the truck's accent color.
    * ----------------------------------------------------------------------- */
 
-  const wheelGeo = G('wheel', () => {
-    const g2 = new THREE.CylinderGeometry(1.05, 1.05, 0.8, 18);
+  const tireGeo = G('tire', () => {
+    const g2 = new THREE.CylinderGeometry(1.08, 1.08, 0.88, 24);
     g2.rotateZ(Math.PI / 2); // axle along X
     return g2;
   });
-  const hubGeo = G('hub', () => {
-    const g2 = new THREE.CylinderGeometry(0.5, 0.5, 0.84, 10);
+  const sidewallGeo = G('sidewallGeo', () => {
+    const g2 = new THREE.CylinderGeometry(0.98, 0.98, 0.92, 24);
+    g2.rotateZ(Math.PI / 2);
+    return g2;
+  });
+  const rimGeo = G('rimGeo', () => {
+    const g2 = new THREE.CylinderGeometry(0.34, 0.34, 0.9, 14);
+    g2.rotateZ(Math.PI / 2);
+    return g2;
+  });
+  // full-diameter spoke web crossing the wheel face (rotated copies → 8 arms)
+  const spokeGeo = G('spoke', () => new THREE.BoxGeometry(0.86, 1.66, 0.13));
+  const hubCapGeo = G('hubcap', () => {
+    const g2 = new THREE.CylinderGeometry(0.2, 0.2, 0.96, 10);
     g2.rotateZ(Math.PI / 2);
     return g2;
   });
 
-  function buildTruckMesh({ body, accent, scale = 1, boss = false }) {
+  /** A full monster-truck wheel: treaded tire, sidewall, rim, spokes, hub. */
+  function buildWheel() {
+    const w = new THREE.Group();
+    w.add(new THREE.Mesh(tireGeo, rubber));
+    w.add(new THREE.Mesh(sidewallGeo, sidewall));
+    w.add(new THREE.Mesh(rimGeo, rimMat));
+    for (let i = 0; i < 4; i++) {
+      const sp = new THREE.Mesh(spokeGeo, rimMat);
+      sp.rotation.x = (i / 4) * Math.PI; // spokes radiate in the wheel plane
+      w.add(sp);
+    }
+    w.add(new THREE.Mesh(hubCapGeo, chrome));
+    return w;
+  }
+
+  function buildTruckMesh({ body, accent, scale = 1, boss = false, num = 1 }) {
     const grp = new THREE.Group();
     const bodyGrp = new THREE.Group(); // tilted by the game (pitch/roll/squash)
     grp.add(bodyGrp);
@@ -98,30 +187,40 @@ export function createAssets() {
 
     // wheels (children of the root so body tilt doesn't lift them)
     const wheels = [];
-    for (const [sx, sz] of [[-1.55, 1.75], [1.55, 1.75], [-1.55, -1.75], [1.55, -1.75]]) {
-      const w = new THREE.Group();
-      w.position.set(sx, 1.05, sz);
-      const tire = new THREE.Mesh(wheelGeo, rubber);
-      const hub = new THREE.Mesh(hubGeo, hubMat);
-      w.add(tire, hub);
+    const wheelAnchors = [[-1.55, 1.75], [1.55, 1.75], [-1.55, -1.75], [1.55, -1.75]];
+    for (const [sx, sz] of wheelAnchors) {
+      const w = buildWheel();
+      w.position.set(sx, 1.08, sz);
       grp.add(w);
       wheels.push(w);
     }
 
-    // axles + lift kit
+    // axles + suspension shocks (the lift kit that makes it a MONSTER truck)
     const axleGeo = G('axle', () => new THREE.CylinderGeometry(0.16, 0.16, 3.1, 8).rotateZ(Math.PI / 2));
     for (const sz of [1.75, -1.75]) {
       const axle = new THREE.Mesh(axleGeo, darkSteel);
-      axle.position.set(0, 1.05, sz);
+      axle.position.set(0, 1.08, sz);
       grp.add(axle);
     }
+    const shockGeo = G('shock', () => new THREE.CylinderGeometry(0.08, 0.08, 1.15, 8));
+    const springGeo = G('spring', () => new THREE.CylinderGeometry(0.14, 0.14, 0.75, 10));
+    for (const [sx, sz] of wheelAnchors) {
+      const shock = new THREE.Mesh(shockGeo, chrome);
+      shock.position.set(sx * 0.72, 1.55, sz);
+      shock.rotation.z = sx > 0 ? 0.3 : -0.3;
+      grp.add(shock);
+      const spring = new THREE.Mesh(springGeo, glowMat(accent, 0.7));
+      spring.position.set(sx * 0.78, 1.5, sz);
+      spring.rotation.z = sx > 0 ? 0.3 : -0.3;
+      grp.add(spring);
+    }
 
-    // chassis bed
+    // chassis rails + skid plate
     const bed = new THREE.Mesh(G('bed', () => new THREE.BoxGeometry(2.7, 0.55, 5.0)), darkSteel);
     bed.position.y = 1.95;
     bodyGrp.add(bed);
 
-    // body shell: hood + flared fenders
+    // body shell with flared fenders
     const shell = new THREE.Mesh(G('shell', () => new THREE.BoxGeometry(3.0, 0.85, 5.2)), bm);
     shell.position.y = 2.55;
     bodyGrp.add(shell);
@@ -131,8 +230,27 @@ export function createAssets() {
       f.position.set(sx, 2.25, 0);
       bodyGrp.add(f);
     }
+    // wheel-arch eyebrows over each tire
+    const archGeo = G('arch', () => new THREE.BoxGeometry(0.56, 0.2, 1.9));
+    for (const [sx, sz] of wheelAnchors) {
+      const arch = new THREE.Mesh(archGeo, sidewall);
+      arch.position.set(sx * 1.06, 2.12, sz);
+      bodyGrp.add(arch);
+    }
 
-    // cab with windshield + rollcage
+    // sloped hood + intake scoop
+    const hood = new THREE.Mesh(G('hood', () => new THREE.BoxGeometry(2.7, 0.34, 1.6)), bm);
+    hood.position.set(0, 3.05, 1.75);
+    hood.rotation.x = 0.1;
+    bodyGrp.add(hood);
+    const scoop = new THREE.Mesh(G('scoop', () => new THREE.BoxGeometry(0.9, 0.34, 0.8)), sidewall);
+    scoop.position.set(0, 3.32, 1.5);
+    bodyGrp.add(scoop);
+    const scoopMouth = new THREE.Mesh(G('scoopMouth', () => new THREE.BoxGeometry(0.74, 0.2, 0.06)), glass);
+    scoopMouth.position.set(0, 3.36, 1.92);
+    bodyGrp.add(scoopMouth);
+
+    // cab: windshield, side windows, mirrors, rollcage
     const cab = new THREE.Mesh(G('cab', () => new THREE.BoxGeometry(2.5, 1.05, 2.2)), bm);
     cab.position.set(0, 3.45, -0.5);
     bodyGrp.add(cab);
@@ -140,21 +258,100 @@ export function createAssets() {
     shield.position.set(0, 3.5, 0.62);
     shield.rotation.x = -0.35;
     bodyGrp.add(shield);
+    const sideWinGeo = G('sidewin', () => new THREE.BoxGeometry(0.06, 0.6, 1.5));
+    for (const sx of [-1.26, 1.26]) {
+      const win = new THREE.Mesh(sideWinGeo, glass);
+      win.position.set(sx, 3.55, -0.5);
+      bodyGrp.add(win);
+    }
+    const mirrorArmGeo = G('mirrorArm', () => new THREE.CylinderGeometry(0.04, 0.04, 0.3, 6).rotateZ(Math.PI / 2));
+    const mirrorGeo = G('mirror', () => new THREE.BoxGeometry(0.08, 0.26, 0.2));
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(mirrorArmGeo, darkSteel);
+      arm.position.set(sx * 1.36, 3.55, 0.42);
+      bodyGrp.add(arm);
+      const mir = new THREE.Mesh(mirrorGeo, chrome);
+      mir.position.set(sx * 1.52, 3.55, 0.42);
+      bodyGrp.add(mir);
+    }
     const cageGeo = G('cage', () => new THREE.CylinderGeometry(0.09, 0.09, 2.6, 6).rotateZ(Math.PI / 2));
     const cage = new THREE.Mesh(cageGeo, chrome);
     cage.position.set(0, 4.1, -1.3);
     bodyGrp.add(cage);
 
-    // accent striping + grille bar + underglow
+    // chrome bull bar + real grille + headlights
+    const barGeoH = G('bullH', () => new THREE.CylinderGeometry(0.07, 0.07, 2.5, 8).rotateZ(Math.PI / 2));
+    const barGeoV = G('bullV', () => new THREE.CylinderGeometry(0.06, 0.06, 0.8, 8));
+    for (const y of [2.25, 2.75]) {
+      const b = new THREE.Mesh(barGeoH, chrome);
+      b.position.set(0, y, 2.78);
+      bodyGrp.add(b);
+    }
+    for (const sx of [-0.8, 0.8]) {
+      const v = new THREE.Mesh(barGeoV, chrome);
+      v.position.set(sx, 2.5, 2.78);
+      bodyGrp.add(v);
+    }
+    const grille = new THREE.Mesh(G('grilleBase', () => new THREE.BoxGeometry(2.2, 0.5, 0.1)), sidewall);
+    grille.position.set(0, 2.55, 2.64);
+    bodyGrp.add(grille);
+    const slatGeo = G('grilleSlat', () => new THREE.BoxGeometry(2.0, 0.05, 0.04));
+    for (let i = 0; i < 3; i++) {
+      const s = new THREE.Mesh(slatGeo, chrome);
+      s.position.set(0, 2.4 + i * 0.15, 2.7);
+      bodyGrp.add(s);
+    }
+    const headGeo = G('headlightGeo', () => new THREE.BoxGeometry(0.42, 0.22, 0.08));
+    for (const sx of [-1.05, 1.05]) {
+      const h = new THREE.Mesh(headGeo, headlightMat);
+      h.position.set(sx, 2.72, 2.66);
+      bodyGrp.add(h);
+    }
+    // taillights + mudflaps
+    const tailGeo = G('tailGeo', () => new THREE.BoxGeometry(0.4, 0.18, 0.08));
+    for (const sx of [-1.05, 1.05]) {
+      const t2 = new THREE.Mesh(tailGeo, taillightMat);
+      t2.position.set(sx, 2.6, -2.64);
+      bodyGrp.add(t2);
+    }
+    const flapGeo = G('flap', () => new THREE.BoxGeometry(0.8, 0.7, 0.08));
+    for (const sx of [-1.55, 1.55]) {
+      const flap = new THREE.Mesh(flapGeo, sidewall);
+      flap.position.set(sx, 1.85, -2.75);
+      bodyGrp.add(flap);
+    }
+
+    // dark rocker panels + beltline break up the paint slab
+    const rockerGeo = G('rocker', () => new THREE.BoxGeometry(0.14, 0.42, 4.9));
+    for (const sx of [-1.56, 1.56]) {
+      const rk = new THREE.Mesh(rockerGeo, sidewall);
+      rk.position.set(sx, 2.22, 0);
+      bodyGrp.add(rk);
+    }
+    const beltGeo = G('belt', () => new THREE.BoxGeometry(0.06, 0.1, 5.24));
+    for (const sx of [-1.53, 1.53]) {
+      const belt = new THREE.Mesh(beltGeo, sidewall);
+      belt.position.set(sx, 2.94, 0);
+      bodyGrp.add(belt);
+    }
+
+    // race-number roundels on the doors
+    const roundelGeo = G('roundelGeo', () => new THREE.PlaneGeometry(0.95, 0.95));
+    const rm = roundelMat(num);
+    for (const sx of [-1, 1]) {
+      const rd = new THREE.Mesh(roundelGeo, rm);
+      rd.position.set(sx * 1.52, 2.6, 0.55);
+      rd.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      bodyGrp.add(rd);
+    }
+
+    // accent striping + underglow
     const stripeGeo = G('stripe', () => new THREE.BoxGeometry(0.5, 0.06, 5.24));
     for (const sx of [-0.75, 0.75]) {
       const s = new THREE.Mesh(stripeGeo, am);
       s.position.set(sx, 3.0, 0);
       bodyGrp.add(s);
     }
-    const grille = new THREE.Mesh(G('grille', () => new THREE.BoxGeometry(2.6, 0.3, 0.14)), am);
-    grille.position.set(0, 2.55, 2.66);
-    bodyGrp.add(grille);
     const under = new THREE.Mesh(G('under', () => new THREE.BoxGeometry(2.4, 0.08, 4.4)), am);
     under.position.y = 1.62;
     bodyGrp.add(under);
@@ -203,8 +400,9 @@ export function createAssets() {
   }
 
   const buildPlayer = (truckId) => {
-    const t = TRUCKS.find((x) => x.id === truckId) || TRUCKS[0];
-    return buildTruckMesh({ body: t.body, accent: t.accent });
+    const i = Math.max(0, TRUCKS.findIndex((x) => x.id === truckId));
+    const t = TRUCKS[i] || TRUCKS[0];
+    return buildTruckMesh({ body: t.body, accent: t.accent, num: i + 1 });
   };
 
   const RIVAL_SKINS = [
@@ -216,7 +414,7 @@ export function createAssets() {
   ];
   const buildRival = (skinIdx) => {
     const s = RIVAL_SKINS[skinIdx % RIVAL_SKINS.length];
-    const g = buildTruckMesh({ body: s.body, accent: s.accent });
+    const g = buildTruckMesh({ body: s.body, accent: s.accent, num: 4 + (skinIdx % RIVAL_SKINS.length) });
     // roof light bar so rivals read as "the other team"
     const barGrp = g.userData.refs.body;
     const lightBar = new THREE.Mesh(
@@ -229,7 +427,7 @@ export function createAssets() {
   };
 
   const buildBoss = () =>
-    buildTruckMesh({ body: 0x3a4252, accent: 0xff5c3d, scale: BOSS.scale, boss: true });
+    buildTruckMesh({ body: 0x3a4252, accent: 0xff5c3d, scale: BOSS.scale, boss: true, num: 0 });
 
   /* ---- destructible props -------------------------------------------------- */
 
